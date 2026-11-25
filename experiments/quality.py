@@ -5,15 +5,21 @@ same input format as ours: 5 pinhole views of 1600 px and 90 degrees per lens. T
 model on the same footing:
   convert   load the free gaussian PLY into our metric frame (Sim3 from trajectory fit + ICP, SH rotated)
   align     refine that Sim3 photometrically on our training views (free_gaussian_aligned)
-  eval      score a model on our 320 held-out views, optionally refining each test pose on the left half
+  eval      score a model on our 320 held-out views
   floor     surface height seen from 30 cm above open floor (the haze probe of recon.report)
   stats     Gaussian counts, scales, opacities, and how many sit near the floor or near the cameras
   look      side-by-side renders of held-out and low views
 
+    PYTHONPATH=. .venv/bin/python experiments/quality.py eval --model baseline lab_015_v2/gs
+
 Models are named:
-  free_gaussian  the converted free gaussian model
-  baseline       runs/lab_015/gs (the existing model)
+  free_gaussian, free_gaussian_aligned  the converted free gaussian model, before and after align
+  baseline       runs/lab_015_v2/gs_prior (the old pipeline: SfM start, no floor constraint)
   <run>/<out>    any runs/<run>/<out>/checkpoint.pt
+
+Scores, floor probes and pictures go to runs/lab_015_quality. The experiment models there were deleted
+on 2026-11-26 to free disk space; their scores are kept. The two free gaussian models are rebuilt in a few
+minutes with convert and then align. Any other variant is retrained with recon.train_gs on runs/lab_015_v2.
 """
 from __future__ import annotations
 
@@ -32,14 +38,12 @@ from gsplat import rasterization, spherical_harmonics
 
 from recon.train_gs import DEVICE, SH_DEGREE, View, load_views, ssim_map
 
-BASE = Path("runs/lab_015")
+BASE = Path("runs/lab_015_v2")
 OUT = Path("runs/lab_015_quality")
 FG = Path("runs/free_gaussian_output")
 MAX_BLUR = 3.0
 TEST_EVERY = 8
 FPS = 29.97
-POSE_STEPS = 60
-POSE_SCALE = 0.5  # refine poses on half-resolution renders
 
 
 # ----------------------------------------------------------------------------- models
@@ -132,7 +136,7 @@ def convert_free_gaussian() -> None:
 
 def checkpoint_path(name: str) -> Path:
     if name == "baseline":
-        return BASE / "gs" / "checkpoint.pt"
+        return BASE / "gs_prior" / "checkpoint.pt"
     if name in ("free_gaussian", "free_gaussian_aligned"):
         return OUT / name / "checkpoint.pt"
     return Path("runs") / name / "checkpoint.pt"
@@ -178,36 +182,6 @@ def rotation_from_vector(v: torch.Tensor) -> torch.Tensor:
     return torch.eye(3, device=v.device) + torch.sin(theta) * Kx + (1 - torch.cos(theta)) * Kx @ Kx
 
 
-def refine_pose(params: dict, viewmat: torch.Tensor, K: torch.Tensor, gt: torch.Tensor, region: torch.Tensor) -> torch.Tensor:
-    """Small rigid correction of a test pose that best explains the fit region (left half) only."""
-    size = int(gt.shape[0] * POSE_SCALE)
-    small_gt = F.interpolate(gt.permute(2, 0, 1)[None], size=(size, size), mode="area")[0].permute(1, 2, 0)
-    small_region = F.interpolate(region[None, None].float(), size=(size, size), mode="area")[0, 0] > 0.99
-    small_K = K.clone()
-    small_K[:2] *= POSE_SCALE
-    rot = torch.zeros(3, device=DEVICE, requires_grad=True)
-    trans = torch.zeros(3, device=DEVICE, requires_grad=True)
-    gain = torch.zeros(3, device=DEVICE, requires_grad=True)
-    bias = torch.zeros(3, device=DEVICE, requires_grad=True)
-    optimizer = torch.optim.Adam([{"params": [rot], "lr": 2e-4}, {"params": [trans], "lr": 5e-4},
-                                  {"params": [gain, bias], "lr": 1e-2}])
-    for _ in range(POSE_STEPS):
-        delta = torch.eye(4, device=DEVICE)
-        delta[:3, :3] = rotation_from_vector(rot + 1e-9)
-        delta[:3, 3] = trans
-        pred, _ = rasterize(params, delta @ viewmat, small_K, size, size)
-        pred = pred * torch.exp(gain) + bias
-        loss = (pred - small_gt).abs().mean(-1)[small_region].mean()
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-    with torch.no_grad():
-        delta = torch.eye(4, device=DEVICE)
-        delta[:3, :3] = rotation_from_vector(rot + 1e-9)
-        delta[:3, 3] = trans
-        return delta @ viewmat
-
-
 def score(pred: torch.Tensor, gt: torch.Tensor, mask: torch.Tensor) -> tuple[float, float] | None:
     """The baseline metric: fit colour on the left half and score the unseen right half."""
     width = gt.shape[1]
@@ -227,7 +201,7 @@ def score(pred: torch.Tensor, gt: torch.Tensor, mask: torch.Tensor) -> tuple[flo
     return float(-10 * torch.log10(mse)), float(ssim_map(corrected, filled)[right].mean())
 
 
-def evaluate(name: str, refine: bool) -> None:
+def evaluate(name: str) -> None:
     params = load_model(name)
     views = test_views()
     fg_frames = free_gaussian_frames()
@@ -237,10 +211,6 @@ def evaluate(name: str, refine: bool) -> None:
         mask = torch.from_numpy(cv2.imread(str(BASE / "masks" / f"{view.name}.png"), cv2.IMREAD_GRAYSCALE) > 0).to(DEVICE)
         viewmat = torch.tensor(view.viewmat, dtype=torch.float32, device=DEVICE)
         K = torch.tensor(view.K, dtype=torch.float32, device=DEVICE)
-        if refine:
-            left = mask.clone()
-            left[:, gt.shape[1] // 2:] = False
-            viewmat = refine_pose(params, viewmat, K, gt, left)
         with torch.no_grad():
             pred, _ = rasterize(params, viewmat, K, gt.shape[1], gt.shape[0])
             result = score(pred, gt, mask)
@@ -253,8 +223,8 @@ def evaluate(name: str, refine: bool) -> None:
             print(f"{name}: {i + 1}/{len(views)} ({(time.time() - started) / 60:.1f} min)", flush=True)
     out = OUT / "eval"
     out.mkdir(parents=True, exist_ok=True)
-    tag = f"{name.replace('/', '__')}{'_refined' if refine else ''}"
-    summary = {"model": name, "refined": refine, "views": len(rows),
+    tag = name.replace('/', '__')
+    summary = {"model": name, "views": len(rows),
                "psnr": float(np.mean([r["psnr"] for r in rows])), "ssim": float(np.mean([r["ssim"] for r in rows])),
                "rows": rows}
     (out / f"{tag}.json").write_text(json.dumps(summary, indent=1))
@@ -335,7 +305,7 @@ def align_free_gaussian(iterations: int = 500) -> None:
 
 
 def floor_plane() -> tuple[np.ndarray, float]:
-    plane = json.loads((Path("runs/lab_015_v2") / "sfm" / "metric_checks.json").read_text())["floor"]
+    plane = json.loads((BASE / "sfm" / "metric_checks.json").read_text())["floor"]
     return np.array(plane["normal"]), float(plane["offset"])
 
 
@@ -427,7 +397,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["convert", "align", "eval", "floor", "stats", "look"])
     parser.add_argument("--model", nargs="+", default=["baseline"])
-    parser.add_argument("--refine", action="store_true", help="refine each test pose on the left half first")
     parser.add_argument("--name", default="compare", help="output name for look")
     args = parser.parse_args()
     if args.command == "convert":
@@ -438,7 +407,7 @@ def main() -> None:
         look(args.model, args.name)
     else:
         for name in args.model:
-            {"eval": lambda n: evaluate(n, args.refine), "floor": floor_probe, "stats": stats}[args.command](name)
+            {"eval": evaluate, "floor": floor_probe, "stats": stats}[args.command](name)
 
 
 if __name__ == "__main__":

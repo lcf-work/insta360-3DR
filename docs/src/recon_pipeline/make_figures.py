@@ -2,9 +2,16 @@
 
     PYTHONPATH=. .venv/bin/python docs/src/recon_pipeline/make_figures.py [hero heldout lowview points]
 
-Models: the old pipeline (runs/lab_015/gs), the floor constraint alone (runs/lab_015_quality/floor),
+Models: the old pipeline (runs/lab_015_v2/gs_prior), the floor constraint alone (runs/lab_015_v2/gs_floor_only),
 free gaussian aligned to our frame (runs/lab_015_quality/free_gaussian_aligned) and the new pipeline
 (runs/lab_015_v2/gs). Renders are raw, without the per-view colour fit used for scoring.
+
+The floor-only and free gaussian models were deleted on 2026-11-26 to free disk space (the floor-only one
+was runs/lab_015_quality/floor, 27.49 dB). heldout and lowview need them rebuilt first; hero and points
+do not. To rebuild them (the floor-only model took 33 min to train):
+    PYTHONPATH=. .venv/bin/python experiments/quality.py convert
+    PYTHONPATH=. .venv/bin/python experiments/quality.py align
+    .venv/bin/python -m recon.train_gs --run runs/lab_015_v2 --out gs_floor_only --floor floor
 """
 from __future__ import annotations
 
@@ -24,6 +31,7 @@ FIG = Path(__file__).parent / "fig"
 HERO_VIEW = "lens0_down/000999.jpg"
 QUALITY = [cv2.IMWRITE_JPEG_QUALITY, 84]
 NEW = os.environ.get("NEW_MODEL", "lab_015_v2/gs")  # override to preview before that run exists
+FLOOR_ONLY = "lab_015_v2/gs_floor_only"  # SfM start plus the floor constraint; rebuild as the docstring says
 
 
 def render_view(name: str, view, size: int) -> np.ndarray:
@@ -68,7 +76,7 @@ def lowview() -> None:
     while len(chosen) < 3:  # spread out over the room, as experiments.quality look does
         distance = np.min(np.linalg.norm(positions[:, None] - positions[chosen][None], axis=-1), axis=1)
         chosen.append(int(np.argmax(distance)))
-    names = ("baseline", "lab_015_quality/floor", "free_gaussian_aligned", NEW)
+    names = ("baseline", FLOOR_ONLY, "free_gaussian_aligned", NEW)
     rows = {index: [] for index in chosen[:2]}
     focal = 0.5 * 600 / math.tan(math.radians(80) / 2)
     K = torch.tensor([[focal, 0, 300], [0, focal, 300], [0, 0, 1]], dtype=torch.float32, device=DEVICE)
