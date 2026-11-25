@@ -1,0 +1,8 @@
+# Data and environments stay out of version control
+runs/
+insta360/
+.venv/
+.venv-mvs/
+__pycache__/
+*.pyc
+MUJOCO_LOG.TXT

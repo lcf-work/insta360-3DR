@@ -1,0 +1,8 @@
+{
+  "description": "Hand, selfie stick and camera body in the down views, for an X5 held by the stick. Coordinates are pixels in a reference_size square image.",
+  "reference_size": 420,
+  "polygons": {
+    "lens0_down": [[198, 280], [226, 280], [232, 318], [262, 318], [285, 350], [292, 376], [420, 392], [420, 420], [0, 420], [0, 404], [125, 376], [140, 345], [190, 330]],
+    "lens1_down": [[155, 330], [170, 295], [215, 280], [270, 292], [300, 340], [305, 368], [420, 385], [420, 420], [0, 420], [0, 400], [120, 372], [150, 365]]
+  }
+}

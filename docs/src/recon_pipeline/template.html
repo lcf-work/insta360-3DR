@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Insta360 实验室重建</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a technical report on cool drawing-paper grey; sticky contents rail on wide screens, one
+   reading column with figures that may run wider. Ink blue text, one cyan accent for "new / ours". */
+:root {
+  --bg: #eef2f3;
+  --surface: #ffffff;
+  --sunken: #e3e9eb;
+  --ink: #15212b;
+  --muted: #566571;
+  --line: #cdd7dc;
+  --accent: #0a7186;
+  --accent-soft: #d8eef2;
+  --warm: #a4521c;
+  --warm-soft: #f6e6da;
+  --code-bg: #17232c;
+  --code-ink: #dbe6ec;
+  --font-body: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-head: "Space Grotesk", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1519; --surface: #162027; --sunken: #1c2830; --ink: #e2eaee; --muted: #93a4af; --line: #2a3742;
+    --accent: #52c4d8; --accent-soft: #123640; --warm: #e39461; --warm-soft: #3a2619;
+    --code-bg: #0a1014; --code-ink: #d3e0e7; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1519; --surface: #162027; --sunken: #1c2830; --ink: #e2eaee; --muted: #93a4af; --line: #2a3742;
+  --accent: #52c4d8; --accent-soft: #123640; --warm: #e39461; --warm-soft: #3a2619;
+  --code-bg: #0a1014; --code-ink: #d3e0e7; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.75 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.page { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 56px; padding-block: 48px 96px; }
+@media (max-width: 960px) { .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 28px 64px; } .toc { display: none; } }
+
+/* contents rail */
+.toc { position: sticky; top: calc(24px + env(safe-area-inset-top, 0px)); align-self: start; font-size: 13.5px; line-height: 1.5; }
+.toc p { margin: 0 0 10px; font: 600 11px/1 var(--font-head); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--line); color: var(--muted); text-decoration: none; }
+.toc a:hover, .toc a:focus-visible { color: var(--ink); border-left-color: var(--accent); }
+.toc .sub a { padding-left: 22px; font-size: 12.5px; }
+
+main { min-width: 0; max-width: 820px; }
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; line-height: 1.25; }
+h1 { font-size: clamp(30px, 4.6vw, 44px); font-weight: 700; margin: 6px 0 18px; letter-spacing: -.01em; }
+h2 { font-size: 26px; font-weight: 600; margin: 72px 0 14px; padding-top: 18px; border-top: 1px solid var(--line); }
+h3 { font-size: 19px; font-weight: 600; margin: 40px 0 10px; }
+h2 .no, h3 .no { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: .45em; }
+p { margin: 0 0 14px; }
+a { color: var(--accent); }
+strong { font-weight: 600; }
+.eyebrow { font: 600 12px/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.lead { font-size: 18px; color: var(--ink); max-width: 46em; }
+.meta { color: var(--muted); font-size: 14px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--sunken); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0 0 16px; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font: 13.5px/1.65 var(--font-mono); }
+pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+pre .c { color: #7f97a5; }
+ul, ol { margin: 0 0 14px; padding-left: 1.3em; }
+li { margin: 3px 0; }
+
+/* key numbers */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 28px 0 8px; }
+.kpi { background: var(--surface); padding: 14px 16px 16px; }
+.kpi b { display: block; font: 600 26px/1.15 var(--font-head); font-variant-numeric: tabular-nums; }
+.kpi b small { font-size: 15px; font-weight: 500; color: var(--muted); }
+.kpi span { display: block; color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 4px; }
+@media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* figures */
+figure { margin: 22px 0 26px; }
+figure img, figure svg { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 6px; }
+figcaption { color: var(--muted); font-size: 14px; line-height: 1.6; margin-top: 8px; }
+figcaption b { color: var(--ink); font-weight: 600; }
+.labels { display: grid; gap: 8px; margin-top: 6px; font: 500 12.5px/1.3 var(--font-head); color: var(--muted); text-align: center; }
+.labels.c2 { grid-template-columns: repeat(2, 1fr); } .labels.c3 { grid-template-columns: repeat(3, 1fr); } .labels.c4 { grid-template-columns: repeat(4, 1fr); }
+.labels .ours { color: var(--accent); }
+.diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.diagram svg { min-width: 640px; border-radius: 0; }
+
+/* svg classes */
+.dg-text { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
+.dg-small { fill: var(--muted); font-family: var(--font-body); font-size: 11.5px; }
+.dg-code { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.dg-head { fill: var(--muted); font-family: var(--font-head); font-size: 12px; font-weight: 600; letter-spacing: .08em; }
+.dg-box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.dg-box.opt { stroke-dasharray: 5 4; stroke: var(--muted); }
+.dg-box.new { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.dg-lane { fill: var(--sunken); }
+.dg-line { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.dg-accent { stroke: var(--accent); stroke-width: 2; fill: none; }
+.dg-warm { stroke: var(--warm); stroke-width: 1.6; fill: none; }
+.dg-dash { stroke-dasharray: 6 5; }
+.dg-fill-accent { fill: var(--accent); }
+.dg-fill-warm { fill: var(--warm); }
+.dg-fill-ink { fill: var(--ink); }
+.dg-fill-muted { fill: var(--muted); }
+.dg-haze { fill: var(--warm); opacity: .16; }
+.dg-ground { fill: var(--sunken); }
+.dg-arrow { fill: var(--muted); }
+
+/* tables */
+.table-wrap { overflow-x: auto; margin: 16px 0 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.5; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 12.5px/1.4 var(--font-head); color: var(--muted); letter-spacing: .04em; background: var(--sunken); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.ours td { background: var(--accent-soft); }
+tr.ours td:first-child { font-weight: 600; }
+td code { overflow-wrap: normal; white-space: nowrap; }
+td .tag { display: inline-block; font: 600 11px/1.6 var(--font-head); padding: 0 6px; border-radius: 4px; background: var(--sunken); color: var(--muted); margin-left: 6px; white-space: nowrap; }
+td .tag.new { background: var(--accent-soft); color: var(--accent); }
+.bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--warm); vertical-align: middle; margin-right: 8px; opacity: .75; }
+tr.ours .bar { background: var(--accent); opacity: 1; }
+
+/* callouts */
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 18px 0 22px; }
+.note > :last-child { margin-bottom: 0; }
+.note.key { border-color: var(--accent); background: var(--accent-soft); }
+.note h4 { margin: 0 0 6px; font: 600 15px/1.4 var(--font-head); }
+dl.terms { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 0; }
+dl.terms dt { font-weight: 600; font-family: var(--font-head); }
+dl.terms dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) { dl.terms { grid-template-columns: minmax(0, 1fr); gap: 2px; } dl.terms dd { margin-bottom: 8px; } }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 720px) { .two { grid-template-columns: minmax(0, 1fr); } }
+footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<nav class="toc" aria-label="目录">
+  <p>目录</p>
+  <ol>
+    <li><a href="#overview">流程总览</a></li>
+    <li><a href="#run">怎么运行</a></li>
+    <li><a href="#design">关键设计</a></li>
+    <li class="sub"><a href="#views">鱼眼切成针孔图</a></li>
+    <li class="sub"><a href="#masks">遮罩</a></li>
+    <li class="sub"><a href="#pose">位姿与真实尺度</a></li>
+    <li class="sub"><a href="#mvs">稠密初始化（MVS）</a></li>
+    <li class="sub"><a href="#floor">地面约束</a></li>
+    <li class="sub"><a href="#train">训练 3DGS</a></li>
+    <li class="sub"><a href="#sim">网格与碰撞</a></li>
+    <li class="sub"><a href="#report">质量报告</a></li>
+    <li><a href="#experiment">对比实验</a></li>
+    <li><a href="#limits">限制与下一步</a></li>
+    <li><a href="#files">输出文件与查看</a></li>
+  </ol>
+</nav>
+
+<main>
+<header>
+  <div class="eyebrow">技术说明 · 2026-11-25 · 代码 recon/</div>
+  <h1>从一段 360° 视频到可仿真的实验室</h1>
+  <p class="lead">用 Insta360 手持绕实验室拍一段视频，一条命令得到三样东西：可以自由漫游的 3D Gaussian Splatting（3DGS）场景，带真实尺度的三角网格，以及 MuJoCo 和 Isaac Sim 能直接加载的碰撞场景。全程在本机运行，不需要人工标注，不依赖任何在线服务或大模型。</p>
+  <p class="meta">下文数字默认来自 capture3 的 015 视频（<code>runs/lab_015_v2</code>）。标注 capture4 的来自 016 视频（<code>runs/lab_016_v2</code>）。</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>27.99 <small>dB</small></b><span>320 个留出视角的 PSNR<br>旧流程 27.52 dB</span></div>
+    <div class="kpi"><b>4.6 <small>cm</small></b><span>离地 30 cm 看地面时的雾层高度<br>旧流程 21.8 cm</span></div>
+    <div class="kpi"><b>600 <small>万</small></b><span>高斯数量<br>旧流程 350 万</span></div>
+    <div class="kpi"><b>0 <small>/ 300</small></b><span>跌落测试中<br>穿过碰撞体的小球</span></div>
+  </div>
+</header>
+
+<figure>
+  <img src="fig/hero.jpg" alt="同一个留出视角：左边是真实照片，右边是 3DGS 渲染。画面是摆着纸箱和椅子的实验室角落，地板木纹清晰">
+  <div class="labels c2"><span>真实照片</span><span class="ours">3DGS 渲染</span></div>
+  <figcaption>这个视角没有参与训练，右图是模型对没见过的视角的预测。地板木纹、纸箱上的字和椅子的网面都重建出来了。</figcaption>
+</figure>
+
+<div class="note">
+  <h4>先认识几个词</h4>
+  <dl class="terms">
+    <dt>3DGS</dt><dd>用几百万个带颜色、半透明的小椭球（"高斯"）表示整个场景，可以实时渲染任意视角。</dd>
+    <dt>SfM</dt><dd>运动恢复结构。从大量照片里同时求出每张照片的相机位置，以及一批特征点的三维坐标（稀疏点云）。</dd>
+    <dt>MVS</dt><dd>多视角立体。相机位置已知后，给每张照片的每个像素求深度，合起来得到稠密点云。</dd>
+    <dt>留出视角</dt><dd>每 8 个关键帧留出 1 个，不参与训练，只用来打分。PSNR 越高越好；同一设置换随机种子，PSNR 会波动约 ±0.12 dB。</dd>
+    <dt>低视角雾层高度</dt><dd>把虚拟相机放到离地 30 cm，看向 1 到 3 m 外的地面，记录视线在离地多高处碰到渲染表面（约 400 条视线的中位数）。没有雾时接近 0。</dd>
+  </dl>
+</div>
+
+<h2 id="overview">流程总览</h2>
+<p>同一个 .insv 文件里既有两路鱼眼视频，也有 1000 Hz 的 IMU。图像负责恢复几何和外观，IMU 负责真实尺度和重力方向。流程分 14 个阶段，每个阶段把结果写进运行目录，后一个阶段从文件读取，所以中断后可以接着跑。</p>
+
+<figure class="wide">
+<div class="diagram">
+<svg viewBox="0 0 980 430" role="img" aria-label="流程图：输入、相机与尺度、3DGS、仿真与验收四组共 14 个阶段，mvs 为新增阶段">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
+  <rect class="dg-lane" x="10" y="10" width="225" height="410" rx="10"/>
+  <rect class="dg-lane" x="255" y="10" width="225" height="410" rx="10"/>
+  <rect class="dg-lane" x="500" y="10" width="225" height="410" rx="10"/>
+  <rect class="dg-lane" x="745" y="10" width="225" height="410" rx="10"/>
+  <text class="dg-head" x="26" y="36">输入</text>
+  <text class="dg-head" x="271" y="36">相机与尺度</text>
+  <text class="dg-head" x="516" y="36">3DGS</text>
+  <text class="dg-head" x="761" y="36">仿真与验收</text>
+
+  <!-- column 1 -->
+  <rect class="dg-box" x="24" y="52" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="36" y="76">解析视频、选关键帧</text><text class="dg-small" x="36" y="94">每帧切 10 张针孔图，IMU</text><text class="dg-code" x="36" y="108">extract</text>
+  <rect class="dg-box" x="24" y="130" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="36" y="154">遮罩</text><text class="dg-small" x="36" y="172">镜头圈、手和杆、人</text><text class="dg-code" x="36" y="186">masks</text>
+  <path class="dg-line" d="M122 114 V128" marker-end="url(#ar)"/>
+  <rect class="dg-box" x="24" y="330" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
+  <text class="dg-small" x="36" y="354">输入：一个 .insv 文件</text><text class="dg-small" x="36" y="374">手动输入：手和杆的多边形</text><text class="dg-code" x="36" y="394">configs/self_mask_*.json</text>
+
+  <!-- column 2 -->
+  <rect class="dg-box" x="269" y="52" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="281" y="76">全局 SfM</text><text class="dg-small" x="281" y="94">相机位姿 + 49 万稀疏点</text><text class="dg-code" x="281" y="108">sfm</text>
+  <rect class="dg-box" x="269" y="130" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="281" y="154">两镜头相对位姿</text><text class="dg-small" x="281" y="172">修正出厂标定</text><text class="dg-code" x="281" y="186">rig</text>
+  <rect class="dg-box" x="269" y="208" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="281" y="232">IMU 对齐</text><text class="dg-small" x="281" y="250">真实尺度（米）和重力方向</text><text class="dg-code" x="281" y="264">imu</text>
+  <rect class="dg-box" x="269" y="286" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="281" y="310">平面</text><text class="dg-small" x="281" y="328">地面、桌面、天花板</text><text class="dg-code" x="281" y="342">planes</text>
+  <path class="dg-line" d="M367 114 V128" marker-end="url(#ar)"/><path class="dg-line" d="M367 192 V206" marker-end="url(#ar)"/><path class="dg-line" d="M367 270 V284" marker-end="url(#ar)"/>
+
+  <!-- column 3 -->
+  <rect class="dg-box" x="514" y="52" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="74">先验 3DGS</text><text class="dg-small" x="526" y="92">只为下两步做遮罩用</text><text class="dg-code" x="650" y="74">prior</text>
+  <rect class="dg-box opt" x="514" y="120" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="142">人影补全</text><text class="dg-small" x="526" y="160">三维投票找漏检的人</text><text class="dg-code" x="650" y="142">people</text>
+  <rect class="dg-box opt" x="514" y="188" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="210">地面像素</text><text class="dg-small" x="526" y="228">哪些像素看到地面</text><text class="dg-code" x="650" y="210">floor</text>
+  <rect class="dg-box new" x="514" y="256" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="278">MVS 稠密点云</text><text class="dg-small" x="526" y="296">1879 万点，训练的起点</text><text class="dg-code" x="672" y="278">mvs</text>
+  <rect class="dg-box" x="514" y="324" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="346">最终 3DGS</text><text class="dg-small" x="526" y="364">稠密起点、MCMC、地面约束</text><text class="dg-code" x="650" y="346">train</text>
+  <path class="dg-line" d="M612 108 V118" marker-end="url(#ar)"/><path class="dg-line" d="M612 176 V186" marker-end="url(#ar)"/><path class="dg-line" d="M612 244 V254" marker-end="url(#ar)"/><path class="dg-line" d="M612 312 V322" marker-end="url(#ar)"/>
+  <text class="dg-small" x="526" y="404">虚线框可用 --skip 跳过</text>
+
+  <!-- column 4 -->
+  <rect class="dg-box" x="759" y="52" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="771" y="76">TSDF 网格</text><text class="dg-small" x="771" y="94">由 3DGS 深度融合</text><text class="dg-code" x="771" y="108">mesh</text>
+  <rect class="dg-box" x="759" y="130" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="771" y="154">碰撞体与导出</text><text class="dg-small" x="771" y="172">MuJoCo / USD / OBJ</text><text class="dg-code" x="771" y="186">sim</text>
+  <rect class="dg-box" x="759" y="208" width="197" height="62" rx="7"/>
+  <text class="dg-text" x="771" y="232">质量报告</text><text class="dg-small" x="771" y="250">每项检查 ok / warn</text><text class="dg-code" x="771" y="264">report</text>
+  <path class="dg-line" d="M857 114 V128" marker-end="url(#ar)"/><path class="dg-line" d="M857 192 V206" marker-end="url(#ar)"/>
+  <rect class="dg-box" x="759" y="330" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
+  <text class="dg-small" x="771" y="354">输出：gs/lab.ply</text><text class="dg-small" x="771" y="374">mesh/lab.xml、lab.usd</text><text class="dg-small" x="771" y="394">report.txt</text>
+
+  <!-- between columns -->
+  <path class="dg-line" d="M221 161 H240 V83 H267" marker-end="url(#ar)"/>
+  <path class="dg-line" d="M466 317 H485 V80 H512" marker-end="url(#ar)"/>
+  <path class="dg-line" d="M711 352 H730 V83 H757" marker-end="url(#ar)"/>
+</svg>
+</div>
+<figcaption>14 个阶段分四组，每组从上往下执行，再进入右边一组。<b>青色</b>是这次新增的 MVS 阶段，虚线框是可以跳过的阶段。</figcaption>
+</figure>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>阶段</th><th>做什么</th><th class="num">用时</th></tr></thead>
+<tbody>
+<tr><td><code>extract</code></td><td>解析 .insv，用陀螺仪预测模糊，每 0.4 s 挑最清晰的一帧，每帧切 10 张针孔图</td><td class="num">3 分</td></tr>
+<tr><td><code>masks</code></td><td>镜头有效圈、手和自拍杆（固定多边形）、Mask R-CNN 检测的人</td><td class="num">3 分</td></tr>
+<tr><td><code>sfm</code></td><td>SIFT 特征，顺序加回环匹配，GLOMAP 全局建图，10 个虚拟相机作为刚性整体</td><td class="num">45 分</td></tr>
+<tr><td><code>rig</code></td><td>重新拟合镜头 1 相对镜头 0 的位姿，与光束法平差交替</td><td class="num">10 分</td></tr>
+<tr><td><code>imu</code></td><td>陀螺仪对齐旋转和时间偏移，加速度计解出尺度和重力</td><td class="num">1 分</td></tr>
+<tr><td><code>planes</code></td><td>在稀疏点的高度直方图上找地面、桌面、天花板</td><td class="num">&lt; 1 分</td></tr>
+<tr><td><code>prior</code></td><td>先训练一个普通 3DGS，供 people 和 floor 判断用</td><td class="num">20 分</td></tr>
+<tr><td><code>people</code><span class="tag">可跳过</span></td><td>在三维里投票，找出检测器在部分帧里漏掉的人，补进遮罩</td><td class="num">1 分</td></tr>
+<tr><td><code>floor</code><span class="tag">可跳过</span></td><td>用平面视差找出每张图里看到地面的像素</td><td class="num">7 分</td></tr>
+<tr><td><code>mvs</code><span class="tag new">新增</span></td><td>COLMAP PatchMatch 逐像素求深度，多视角一致的深度融合成稠密点云</td><td class="num">103 分</td></tr>
+<tr><td><code>train</code></td><td>从稠密点云出发，用 MCMC 策略训练最终 3DGS，加地面约束</td><td class="num">52 分</td></tr>
+<tr><td><code>mesh</code></td><td>渲染深度，筛掉不可靠的像素，TSDF 融合成网格</td><td class="num">2 分</td></tr>
+<tr><td><code>sim</code></td><td>体素化后合并成碰撞盒，导出 MuJoCo / USD / OBJ，跑跌落测试</td><td class="num">12 分</td></tr>
+<tr><td><code>report</code></td><td>汇总各阶段数字，逐项给出 ok 或 warn</td><td class="num">1 分</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">用时在 RTX 4080 SUPER（16 GB）、31 GB 内存的工作站上测得。mvs 和 train 是 015 的实测，其余是 capture4 的实测。MVS 的用时和训练视角数成正比，大约每 1000 个视角 45 分钟。</p>
+
+<h2 id="run">怎么运行</h2>
+<p>所有命令都在项目根目录 <code>/home/robot/workspace/3DR</code> 下执行。MVS 需要带 CUDA 的 pycolmap，它和项目环境里的 CPU 版同名冲突，所以单独放在 <code>.venv-mvs</code>，第一次使用前装一次：</p>
+<pre><code><span class="c"># 一次性：MVS 用的 Python 环境</span>
+uv venv .venv-mvs --python 3.11
+uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
+
+<span class="c"># 处理一段新视频</span>
+.venv/bin/python -m recon.pipeline --video insta360/新视频.insv --run runs/新名称
+
+<span class="c"># 视频里没有走动的人时，跳过人影补全</span>
+.venv/bin/python -m recon.pipeline --video insta360/新视频.insv --run runs/新名称 --skip people</code></pre>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>参数</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>--skip people floor mvs</code></td><td>跳过可选阶段。跳过 people 时后续阶段用原始遮罩；跳过 floor 时不加地面约束；跳过 mvs 时从 SfM 稀疏点开始、用默认致密化策略训练（即旧流程）</td></tr>
+<tr><td><code>--from 阶段名</code></td><td>重做这个阶段和它之后的所有阶段</td></tr>
+<tr><td><code>--until 阶段名</code></td><td>跑到这个阶段为止</td></tr>
+<tr><td><code>--dry-run</code></td><td>只列出将要执行的命令</td></tr>
+<tr><td><code>--self-mask 文件</code></td><td>手和杆的多边形。握持方式变了才需要重新画，这是唯一需要人工准备的输入</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+  <li>已完成的阶段会自动跳过，中断后重新运行同一条命令即可。每个阶段的日志在 <code>runs/新名称/logs/</code>。</li>
+  <li>跑完后终端会打印 <code>report.txt</code>，每项检查标为 ok 或 warn，含义见<a href="#report">质量报告</a>。</li>
+  <li>MVS 融合时内存峰值约 15 GB，深度图临时占约 21 GB 硬盘，融合成功后自动删除。内存紧张时先关掉占内存大的程序。</li>
+  <li>最终训练显存峰值约 9 GB。桌面程序（浏览器、远程桌面等）也会占显存，16 GB 的卡上剩余空间不多。流程已自动打开 PyTorch 的 <code>expandable_segments</code>，避免显存碎片导致训练中途失败。</li>
+</ul>
+
+<h2 id="design">关键设计</h2>
+<p>这一节按流程顺序，只讲每个环节里"为什么这样做"。实现细节在 <code>recon/</code> 各文件开头的说明里。</p>
+
+<h3 id="views"><span class="no">1</span>鱼眼切成针孔图</h3>
+<p>Insta360 有前后两个鱼眼镜头。我们不用相机自带的拼接全景，因为拼接缝的位置随画面内容变化，会破坏多视角几何。我们直接在原始鱼眼图上，用文件里自带的出厂标定，每个镜头切出中、左、右、上、下 5 张 90° 视场、1600×1600 的针孔图。两个镜头共 10 个虚拟相机，它们之间的相对位置固定，SfM 时作为一个刚性整体求解。</p>
+<figure>
+  <img src="fig/five_views.jpg" alt="同一时刻一个镜头切出的五张针孔图：朝上、朝左、朝前、朝右、朝下，深色区域是遮罩">
+  <div class="labels" style="grid-template-columns:repeat(5,1fr)"><span>上</span><span>左</span><span>中</span><span>右</span><span>下</span></div>
+  <figcaption>同一时刻一个镜头的 5 张针孔图（capture4）。深色区域是遮罩：拍摄者、手和杆，以及鱼眼有效圈以外的像素。</figcaption>
+</figure>
+<p>我们对比过两种替代方案：</p>
+<ul>
+  <li><b>切到 2060 px</b>：只高 0.035 dB，在随机波动之内。HEVC 压缩后的视频本来就没有更细的细节。</li>
+  <li><b>直接在鱼眼图上训练</b>（gsplat 的鱼眼相机）：试了几种版本，都比针孔图低 2.9 到 3.4 dB，原因还没有完全查明。</li>
+</ul>
+<p>所以保留 1600 px 的 5 视角方案。<code>docs/fisheye_to_pinhole.html</code> 里"1600 px 会损失约 22% 中心细节"的说法与这些实验结果不符，以本文为准。</p>
+
+<h3 id="masks"><span class="no">2</span>遮罩：哪些像素不能用</h3>
+<ul>
+  <li><b>镜头圈</b>：鱼眼有效范围以外的像素。</li>
+  <li><b>手和自拍杆</b>：它们相对相机固定，用一组人工核对过的多边形（<code>configs/self_mask_selfie_stick.json</code>）。</li>
+  <li><b>人</b>：Mask R-CNN 检测，置信度 0.5，向外扩 10 px。坐着不动的同事只要在少数几帧里漏检，就会被学进模型。所以 people 阶段先训练一个先验 3DGS，让每个高斯在所有视角里投票"是人还是背景"，再把票数足够的人形高斯投回每张图补进遮罩。</li>
+</ul>
+<figure>
+  <img src="fig/people_capture4.jpg" alt="同一视角两张渲染：左边能看到坐着的同事，右边补全遮罩后人形消失">
+  <div class="labels c2"><span>只用检测器的遮罩</span><span class="ours">补全遮罩后</span></div>
+  <figcaption>capture4：补全遮罩后，坐着的同事从模型里消失。人身后的椅背整段视频都被挡着，所以只剩模糊色块。015 视频里没有拍到人，用 <code>--skip people</code> 跳过。</figcaption>
+</figure>
+
+<h3 id="pose"><span class="no">3</span>相机位姿与真实尺度</h3>
+<p>SfM 每张图最多提 8000 个 SIFT 特征，先和前后帧匹配，再补上"走回同一个地方"的回环匹配，用 GLOMAP 全局建图。015 的 3010 张图全部注册，平均重投影误差 1.13 px，得到 49 万个稀疏点。</p>
+<p>SfM 不知道真实尺寸，也不知道哪边朝上。IMU 补上这两项：</p>
+<ol>
+  <li>陀螺仪和视觉旋转对齐，求出时间偏移和 IMU 安装方向；</li>
+  <li>加速度计积分后和相机轨迹对比，解出尺度和重力方向。</li>
+</ol>
+<p>整个流程没有用卷尺。卷尺只用来验收：015 时实测桌高 75.0 cm，模型 75.1 cm；capture4 的模型 74.6 cm。视频前后两半各自解出的尺度相差约 1.5%，可以把这当作尺度误差的量级。</p>
+
+<h3 id="mvs"><span class="no">4</span>稠密初始化（MVS）</h3>
+<p>3DGS 训练要从一批点开始，每个点变成一个初始高斯。旧流程用 SfM 的 49 万个稀疏点，它们几乎都在角点和花纹上，素色地面和白墙上很少。MVS 在相机位姿已知后，给每张图的每个像素求深度：</p>
+<figure>
+<div class="diagram">
+<svg viewBox="0 0 760 300" role="img" aria-label="MVS 原理：参考视角的一个像素沿视线试三个深度，只有正确深度投到邻近视角时，看到的是同一块表面">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
+  <path d="M470 20 L560 290 L740 290 L740 20 Z" class="dg-ground"/>
+  <path d="M470 20 L560 290" class="dg-line" style="stroke-width:2.5;stroke:var(--ink)"/>
+  <text class="dg-text" x="586" y="44">真实表面（墙）</text>
+  <!-- reference ray -->
+  <path d="M80 250 L640 70" class="dg-line dg-dash"/>
+  <circle cx="80" cy="250" r="9" class="dg-fill-ink"/>
+  <text class="dg-text" x="30" y="282">参考视角的一个像素</text>
+  <!-- candidates -->
+  <circle cx="388" cy="151" r="7" class="dg-fill-warm"/>
+  <text class="dg-small" x="356" y="184">深度太近</text>
+  <circle cx="501.5" cy="114.5" r="8" class="dg-fill-accent"/>
+  <text class="dg-text" x="508" y="90" style="fill:var(--accent);font-weight:600">正确深度</text>
+  <circle cx="600.8" cy="82.6" r="7" class="dg-fill-muted"/>
+  <text class="dg-small" x="612" y="102">深度太远</text>
+  <!-- neighbour cameras -->
+  <circle cx="230" cy="60" r="9" class="dg-fill-ink"/>
+  <text class="dg-text" x="150" y="38">邻近视角 1</text>
+  <circle cx="300" cy="282" r="9" class="dg-fill-ink"/>
+  <text class="dg-text" x="186" y="296" dy="-4">邻近视角 2</text>
+  <path d="M230 60 L501.5 114.5 M300 282 L501.5 114.5" class="dg-accent"/>
+  <path d="M230 60 L543.5 240.6" class="dg-warm dg-dash"/>
+  <path d="M536 233 l15 15 M551 233 l-15 15" class="dg-warm" style="stroke-width:2.4"/>
+  <text class="dg-small" x="566" y="246">实际看到的是墙上别处</text>
+</svg>
+</div>
+<figcaption>沿参考像素的视线试不同深度，把候选点投到邻近视角，比较两边 11×11 的小图块。<b>深度对了</b>（青色），邻近视角看到的是同一块墙，小图块一样；<b>深度错了</b>（橙色虚线），邻近视角其实看到的是墙上别处，小图块对不上。PatchMatch 先给每个像素随机猜深度和朝向，再把猜得好的传给相邻像素，迭代几轮。</figcaption>
+</figure>
+<p>每张图得到一张深度图后，把所有深度图反投影成三维点。只有至少 3 个视角在深度（1% 以内）和朝向（10° 以内）上一致的点才保留，猜错的深度就这样被过滤掉。015 最终得到 1879 万个点：</p>
+<figure class="wide">
+  <img src="fig/points.jpg" alt="同一个视角下的三张图：真实照片、SfM 稀疏点（零星的点）、MVS 稠密点云（几乎和照片一样完整）">
+  <div class="labels c3"><span>真实照片</span><span>SfM 稀疏点（49 万）</span><span class="ours">MVS 稠密点（1879 万）</span></div>
+  <figcaption>从同一个相机看两种点云。SfM 的点集中在纸箱边缘和花纹上，地面几乎是空的；MVS 的点覆盖了所有看得到的表面，看起来像一次彩色扫描。</figcaption>
+</figure>
+<div class="note key">
+  <h4>为什么起点这么重要</h4>
+  <p>用稀疏点起步时，地面上没有现成的高斯，优化器只能凭"训练图看起来对"把高斯长出来。训练视角都在离地两米左右、斜着往下看，一层悬在地面上方十几厘米的半透明高斯，和真正贴在地上的高斯从这些角度看几乎一样，优化器没有理由把它们放到正确高度。用稠密点起步时，第一步起地面上每隔一厘米多就有一个高斯，优化器只需要微调，高斯基本留在表面上。</p>
+</div>
+<ul>
+  <li><b>只用训练视角</b>：留出视角不参与 MVS，避免打分时"见过答案"。</li>
+  <li><b>快速模式</b>：只做一次光度匹配，窗口步长 2，迭代 3 轮，每张图约 2 秒。完整模式会多做一轮多视角几何一致性校验，深度更准，但第一次尝试时慢了数倍，没有跑完。目前深度图里的噪声主要靠融合时的 3 视角投票过滤。</li>
+  <li><b>初始高斯数量</b>：把 1879 万点按 15 mm 体素抽成 450 万个初始高斯，训练上限 600 万。</li>
+  <li><b>内存</b>：融合必须开 <code>use_cache</code>。不开时 COLMAP 会一次性把所有深度图、法向图和彩色图读进内存，015 就要 26 GB，在 31 GB 的机器上会被系统杀掉。</li>
+</ul>
+
+<h3 id="floor"><span class="no">5</span>地面约束：去掉低视角的白雾</h3>
+<p>只用颜色损失训练时，把相机降到离地 30 cm，地面上会出现一层白雾，桌下的东西被挡住。原因见下图：</p>
+<figure>
+<div class="diagram">
+<svg viewBox="0 0 760 312" role="img" aria-label="白雾成因：高处训练视角斜看地面时只短暂穿过悬空雾层；离地 30 cm 的视角贴着地面看，长距离穿过雾层">
+  <rect x="20" y="246" width="720" height="30" class="dg-ground"/>
+  <path d="M20 246 H740" class="dg-line" style="stroke:var(--ink);stroke-width:2"/>
+  <text class="dg-small" x="664" y="268">地面</text>
+  <rect x="150" y="214" width="590" height="26" class="dg-haze"/>
+  <text class="dg-small" x="560" y="208">悬空的半透明高斯（离地约 5 到 30 cm）</text>
+  <!-- training camera -->
+  <circle cx="110" cy="46" r="9" class="dg-fill-ink"/>
+  <text class="dg-text" x="130" y="36">训练视角</text>
+  <text class="dg-small" x="130" y="54">离地约 2 m，斜着往下看</text>
+  <path d="M110 46 L310 246" class="dg-accent"/>
+  <path d="M110 46 L420 246" class="dg-accent" style="opacity:.55"/>
+  <path d="M278 214 L304 240" style="stroke:var(--warm);stroke-width:5;opacity:.7"/>
+  <text class="dg-small" x="330" y="140">斜穿雾层的路程很短，</text>
+  <text class="dg-small" x="330" y="156">渲染出来仍是地面的颜色</text>
+  <!-- low camera -->
+  <circle cx="60" cy="220" r="9" class="dg-fill-ink"/>
+  <text class="dg-text" x="18" y="200">离地 30 cm 的新视角</text>
+  <path d="M60 220 L640 246" class="dg-warm"/>
+  <path d="M150 224 L640 246" style="stroke:var(--warm);stroke-width:5;opacity:.45"/>
+  <text class="dg-small" x="150" y="300" style="fill:var(--warm)">新视角贴着地面看，长距离穿过雾层，叠成一片白</text>
+</svg>
+</div>
+<figcaption>颜色损失只关心训练视角看起来对不对。地面色的高斯贴在地上还是悬在上方，从训练视角看几乎一样；只有新视角贴着地面看时，悬空的高斯才叠成白雾。capture4 上统计过：看向地面的训练视线俯角中位数是 45°，低于 10° 的只有 0.1%。</figcaption>
+</figure>
+<p>所以在训练里对"看到地面的像素"加两项损失，从第 500 步开始，权重各 0.1：</p>
+<ul>
+  <li><b>深度项</b>：这些像素的渲染深度要等于视线和地面平面交点的深度。</li>
+  <li><b>空间项</b>：只渲染中心高于地面 4 cm 的高斯时，这些像素的累计不透明度要接近 0，也就是地面上方不能有东西挡着它。</li>
+</ul>
+<p>"哪些像素看到地面"由 floor 阶段判断：用地面平面诱导的单应把相邻关键帧变换过来，地面上的纹理会完全对齐，地面以上的物体会因视差错开。夜间暖光下白墙和地面颜色几乎一样，单看颜色分不开。</p>
+
+<h3 id="train"><span class="no">6</span>训练 3DGS</h3>
+<p>用 gsplat 1.5.3 训练 30000 步。损失只算遮罩内的像素：0.8 × L1 + 0.2 × (1 − SSIM)。相机会自动曝光，两个镜头的色彩也不同，所以每个"帧 × 镜头"学一组颜色增益和偏移，免得亮度差被烘进几何。起点是 MVS 的 450 万个点。</p>
+<p>高斯的增删用 MCMC 策略：训练前期逐步把高斯填满到 600 万个，之后总数不变；不透明度降到接近 0 的高斯被搬到不透明度高的地方，接近透明的高斯会被加一点随机位置扰动，去探索还没覆盖好的区域。和 gsplat 默认的"克隆、分裂、删除"策略相比，015 上留出视角 PSNR 高约 0.25 dB，地面雾层相同，训练时间都是 50 多分钟，显存峰值约 8.5 GB。</p>
+<div class="note">
+  <h4>MCMC 第一次为什么会坏</h4>
+  <p>直接套用 gsplat 的 MCMC 设置，训练到第 1500 步左右就崩了：画面变糊，显存也被撑爆。原因有两层：</p>
+  <ol>
+    <li>MCMC 给所有高斯加了一个很小的"不透明度越低越好"的正则。我们有 2230 张训练图，每张只拍到房间一小部分，一个高斯大约 90% 的训练步都不在画面里。这些步里它只受这个正则的拉力，而 Adam 会把方向恒定的小梯度放大成满步长的更新，于是不透明度被一路压到接近 0。</li>
+    <li>MCMC 会给接近透明的高斯加随机位置扰动，幅度和高斯尺寸的平方成正比。几乎所有高斯都变透明后，就都被扰动带着随机游走，越走越大，最后几百万个飞出了房间。</li>
+  </ol>
+  <p>修法有三处：每一步只更新当前画面里看得见的高斯（gsplat 的 SelectiveAdam）；位置扰动降到默认值的十分之一；初始不透明度从 0.5 改为 0.1，因为稠密点云的点本来就互相重叠。gsplat 的示例数据通常只有约 200 张图，每个高斯大部分时间都看得见，所以碰不到这个问题。</p>
+</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>第 4000 步时</th><th class="num">修复前</th><th class="num">修复后</th><th class="num">默认策略（参照）</th></tr></thead>
+<tbody>
+<tr><td>不透明度均值</td><td class="num">0.013</td><td class="num">0.085</td><td class="num">0.26</td></tr>
+<tr><td>高斯尺寸中位数</td><td class="num">270 mm</td><td class="num">19 mm</td><td class="num">17 mm</td></tr>
+<tr><td>飞出房间（离中心 15 m 以外）的高斯</td><td class="num">366 万</td><td class="num">1.1 万</td><td class="num">0</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">三组都是从 300 万个 MVS 点出发、上限 500 万的短测试，诊断输出见 <code>runs/lab_015_quality/logs/</code> 下的 <code>train_mcmc_diag.log</code> 和 <code>probe_*.log</code>。</p>
+
+<h3 id="sim"><span class="no">7</span>网格与碰撞</h3>
+<p>高斯不能直接用于物理仿真。mesh 阶段从所有视角渲染深度，只保留不透明度高、在多个视角间一致的像素，融合进 1.5 cm 的 TSDF 体素，提取三角网格。sim 阶段把网格表面按 6 cm 体素化，贪心合并成轴对齐的盒子；地面定为 z = 0，体素边界对齐桌面；再加上地面、天花板和四周墙，导出 MuJoCo（<code>lab.xml</code>）、Isaac Sim（<code>lab.usd</code>）和 OBJ/GLB。</p>
+<figure class="wide">
+  <img src="fig/mesh_triptych_015.jpg" alt="同一视角三联图：3DGS 渲染、带贴图的网格、叠加青色碰撞盒的网格">
+  <div class="labels c3"><span>3DGS</span><span>贴图网格</span><span>碰撞盒</span></div>
+  <figcaption>网格的细节比 3DGS 少，它负责提供几何。碰撞盒精度 6 cm（015，旧流程的模型）。</figcaption>
+</figure>
+<p>验收用跌落测试：300 个半径 5 cm 的球从空中落下，穿过地面、穿过桌面等表面、离开房间的都算失败。015 新流程的结果是 300 个球没有一个穿过地面或表面，也没有离开房间，其中 91 个停在家具上；碰撞盒共 13,678 个。</p>
+
+<h3 id="report"><span class="no">8</span>质量报告</h3>
+<p>最后一个阶段把各阶段的关键数字汇总到 <code>report.txt</code> 和 <code>report.json</code>。有 warn 时，先看对应阶段的日志。015 新流程的报告：</p>
+<pre><code>run runs/lab_015_v2: OK
+  [ok  ] keyframes sharp: 255/301 keyframes under 3 px blur
+  [ok  ] sfm registration: 301/301 frames registered
+  [ok  ] sfm reprojection: 1.13 px mean
+  [ok  ] lens rig: lens 1 rotated 0.18 deg from nominal
+  [ok  ] imu scale: halves agree to 1.5%, free gravity 9.67 m/s^2
+  [ok  ] room height: floor to ceiling 2.95 m
+  [ok  ] floor masks: 80% of floor points covered, 2.0% of points above the floor wrongly included
+  [ok  ] mvs points: 18.8 M dense points from 2206/2230 depth maps
+  [ok  ] final vs prior PSNR: held-out PSNR 27.77 (prior 27.23)
+  [ok  ] low-view floor: from 30 cm, rays to floor points stop 4.6 cm above the floor (median), prior 21.8 cm
+  [ok  ] collision drop test: 300 balls: 0 through floor, 0 through surfaces, 0 left the room</code></pre>
+<p>报告里的 PSNR 是训练结束时在 60 个留出视角上的快速评估（27.77 dB，旧流程 27.23 dB）。文档开头的 27.99 dB 用的是全部 320 个留出视角，和<a href="#experiment">对比实验</a>的口径一致。"低视角"一项会把虚拟相机放在已注册相机正下方、离地 30 cm，所以换房间也能用；对应的对比图在 <code>report_low_views.jpg</code>。</p>
+
+<h2 id="experiment">对比实验：为什么之前不如 free gaussian</h2>
+<p>我们把同一段 015 视频上传到在线 3DGS 服务 free gaussian，它的结果文件更大（498 万个高斯），地面平整没有雾，看起来比我们的旧流程精细。下载的文件夹里有它的相机参数（<code>cameras.json</code>），可以看出它的输入和我们一样：每个镜头 5 张 1600×1600、90° 的针孔图，共 1700 张，比我们的 2230 张训练图还少。它多出来的是一个 1798 万点的稠密点云，高斯中心离这些点的中位距离只有 6 mm。</p>
+<p>我们把它的模型对齐到自己的坐标系，在同样 320 个留出视角上打分，然后逐个测试可能的原因：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>设置</th><th class="num">PSNR (dB)</th><th class="num">SSIM</th><th>低视角雾层高度</th></tr></thead>
+<tbody>
+<tr><td>旧流程：稀疏点起步，上限 350 万</td><td class="num">27.52</td><td class="num">0.864</td><td><span class="bar" style="width:109px"></span>21.8 cm</td></tr>
+<tr><td>只把上限提到 500 万</td><td class="num">27.52</td><td class="num">0.864</td><td><span class="bar" style="width:104px"></span>20.7 cm</td></tr>
+<tr><td>只加地面约束</td><td class="num">27.49</td><td class="num">0.863</td><td><span class="bar" style="width:30px"></span>5.9 cm</td></tr>
+<tr><td>只换成 MVS 稠密起点</td><td class="num">27.75</td><td class="num">0.867</td><td><span class="bar" style="width:79px"></span>15.7 cm</td></tr>
+<tr><td>MVS 稠密起点 + 地面约束（默认致密化）</td><td class="num">27.74</td><td class="num">0.867</td><td><span class="bar" style="width:22px"></span>4.5 cm</td></tr>
+<tr><td>再加 MVS 深度监督</td><td class="num">27.10</td><td class="num">0.861</td><td><span class="bar" style="width:24px"></span>4.8 cm</td></tr>
+<tr><td>默认致密化 + 只更新可见高斯</td><td class="num">27.67</td><td class="num">0.864</td><td><span class="bar" style="width:22px"></span>4.5 cm</td></tr>
+<tr class="ours"><td>MVS 稠密起点 + 地面约束 + MCMC（新流程）</td><td class="num">27.99</td><td class="num">0.868</td><td><span class="bar" style="width:23px"></span>4.6 cm</td></tr>
+<tr><td>free gaussian</td><td class="num">24.41</td><td class="num">0.812</td><td><span class="bar" style="width:31px"></span>6.1 cm</td></tr>
+</tbody>
+</table>
+</div>
+<p>结论很清楚：</p>
+<ul>
+  <li><b>分辨率和高斯上限都不是原因</b>。输入分辨率相同；提高上限后分数完全不变，模型也只长到 359 万个高斯，没有碰到上限。</li>
+  <li><b>精细度来自稠密起点</b>。换成 MVS 起点后地板木纹、物体细节都出来了，PSNR 高 0.2 dB。</li>
+  <li><b>没有雾来自地面约束</b>。只有稠密起点时雾在训练中又长回来（15.7 cm），加上地面约束后降到 4.5 cm，比 free gaussian 的 6.1 cm 还低。</li>
+  <li><b>MCMC 再高约 0.25 dB</b>。修好后的 MCMC 在同样的起点和上限下 PSNR 更高，地面不变。单独"只更新可见高斯"没有提升，所以收益来自 MCMC 本身。</li>
+  <li><b>深度监督反而有害</b>。快速模式的单张深度图噪声较大，直接当训练目标会让高斯去拟合噪声，PSNR 掉 0.6 dB。</li>
+  <li>free gaussian 在拍摄轨迹上的 PSNR 低很多，但它在新视角和地面上的表现好，这正是稠密起点带来的。</li>
+</ul>
+<figure class="wide">
+  <img src="fig/heldout.jpg" alt="同一留出视角的四张图：真实照片、旧流程、free gaussian、新流程。旧流程的地板发糊，后两者能看到木纹">
+  <div class="labels c4"><span>真实照片</span><span>旧流程</span><span>free gaussian</span><span class="ours">新流程</span></div>
+  <figcaption>留出视角里两把椅子之间的地面局部。旧流程的地板糊成一片，free gaussian 和新流程都能看到木纹。</figcaption>
+</figure>
+<figure class="wide">
+  <img src="fig/lowview.jpg" alt="离地 30 厘米的两个视角，每行四张：旧流程一片白雾，只加地面约束能看到房间但地面发糊，free gaussian 和新流程都能看清桌椅">
+  <div class="labels c4"><span>旧流程</span><span>只加地面约束</span><span>free gaussian</span><span class="ours">新流程</span></div>
+  <figcaption>离地 30 cm 的新视角，没有对应的真实照片。旧流程一片白雾；另外三个都去掉了雾，能看清桌椅和远处的房间。新流程在桌子侧面这类竖直面上的彩色碎斑比另外两个多，见<a href="#limits">限制</a>。</figcaption>
+</figure>
+
+<h2 id="limits">限制与下一步</h2>
+<ul>
+  <li><b>贴地看竖直面仍有斑点</b>。MCMC 让碎斑少了一些，但离地 30 cm 看桌子侧面、纸箱侧面时仍比 free gaussian 多，个别地方还有零星的小黑点。我们推测和快速模式 MVS 的深度噪声有关，可以试 MVS 完整模式，代价是深度估计的时间要翻几倍。</li>
+  <li><b>MCMC 的提升只在 015 上测过</b>。实验脚本和一键流程各跑了一次（28.01 和 27.99 dB），还没换随机种子，也没在 capture4 上验证。跳过 mvs 时流程仍用默认策略，因为 MCMC 只在稠密起点上测过。</li>
+  <li><b>MVS 阶段只在 015 上验证过</b>。capture4 还没用新流程重跑；换房间、换光照后，MVS 的参数和地面、人影阶段的阈值都还要再检验。</li>
+  <li><b>资源</b>。新流程比旧流程多约 2 小时，融合时内存峰值约 15 GB。</li>
+  <li><b>没拍到的地方仍是推测</b>。桌子底下深处、人身后被挡住的地方，模型只能猜。要改善，需要把相机放到离地 20 到 40 cm 补拍。</li>
+  <li><b>其他</b>：碰撞盒精度 6 cm，线缆和椅轮等小物体可能没有碰撞；USD 还没在 Isaac Sim 里实际运行过；尺度只用一处桌高验收过。</li>
+</ul>
+
+<h2 id="files">输出文件与查看</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>文件（在运行目录下）</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>report.txt</code> / <code>report.json</code></td><td>质量报告，<code>report_low_views.jpg</code> 是低视角对比图</td></tr>
+<tr><td><code>gs/lab.ply</code></td><td>完整 3DGS（015 约 1.20 GB，509 万个高斯），标准格式，任何 3DGS 查看器都能打开</td></tr>
+<tr><td><code>gs/lab.compressed.ply</code></td><td>压缩版 3DGS，约为完整版的四分之一</td></tr>
+<tr><td><code>mvs/fused.ply</code></td><td>MVS 稠密点云，可用 MeshLab 或 CloudCompare 查看</td></tr>
+<tr><td><code>mesh/lab_demo.xml</code> / <code>mesh/lab.xml</code></td><td>MuJoCo 演示场景（含 24 个小球）/ 干净场景</td></tr>
+<tr><td><code>mesh/lab.usd</code></td><td>Isaac Sim 场景</td></tr>
+<tr><td><code>mesh/lab_visual.obj</code> / <code>.glb</code></td><td>带贴图的显示网格</td></tr>
+<tr><td><code>mesh/lab_collision.obj</code></td><td>碰撞盒合并后的网格</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code><span class="c"># MuJoCo：看碰撞效果。数字键 3 显示碰撞盒，空格暂停，Backspace 重置</span>
+.venv/bin/python -m mujoco.viewer --mjcf=runs/lab_015_v2/mesh/lab_demo.xml
+
+<span class="c"># MeshLab：看网格或点云</span>
+meshlab runs/lab_015_v2/mesh/lab_visual.obj</code></pre>
+<p>Isaac Sim 里用 File &gt; Open 打开 <code>mesh/lab.usd</code>，在视口的眼睛图标里选 Show By Type &gt; Physics &gt; Colliders &gt; All 显示碰撞体，再点 Play。在自己的 MJCF 里接入机器人时，写 <code>&lt;include file="lab.xml"/&gt;</code>。</p>
+
+<footer>源文件在 <code>docs/src/recon_pipeline/</code>，修改 <code>template.html</code> 后运行 <code>python3 docs/src/recon_pipeline/build.py</code> 生成本文件。上一版更详细的逐阶段说明（含公式）保存在 <code>docs/archive/recon_pipeline_2026-11-24.html</code>。</footer>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Separate venv for the mvs stage (recon/mvs.py): the CUDA build of pycolmap, which provides the same
+# `pycolmap` module as the project venv's CPU build, so the two cannot share one venv.
+#   uv venv .venv-mvs --python 3.11 && uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
+pycolmap-cuda12==4.2.1
+numpy==2.4.6
