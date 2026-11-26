@@ -12,14 +12,16 @@ Only training keyframes are used, so the held-out views never shape the geometry
 repeats recon.train_gs's split (blur at most 3 px, every 8th usable keyframe held out); this module
 cannot import it because .venv-mvs has no torch. Masked pixels are ignored in fusion.
 
-Writes <run>/mvs/fused.ply and <run>/mvs/summary.json. The depth and normal maps (about 21 GB for
-2200 views) are deleted after fusion unless --keep-maps is given. If the stage is interrupted after
-PatchMatch, mvs/patch_match.json lets the next run go straight to fusion.
+Writes <run>/mvs/fused.ply and <run>/mvs/summary.json. The rest of the COLMAP workspace is deleted after
+fusion unless --keep-maps is given: the depth and normal maps (about 21 GB for 2200 views), two copies of
+the sparse model (1.3 GB for 3560 views) and the linked images and masks. If the stage is interrupted
+after PatchMatch, mvs/patch_match.json lets the next run go straight to fusion.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -64,7 +66,8 @@ def patch_match(run: Path, work: Path, args: argparse.Namespace, settings: dict)
     for image in registered:  # fusion masks, named like the images; zero means ignore
         target = work / "masks" / f"{image.name}.png"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.symlink_to((run / args.masks / f"{image.name}.png").resolve())
+        # Relative, so the links survive renaming or moving the project folder.
+        target.symlink_to(os.path.relpath(run / args.masks / f"{image.name}.png", target.parent))
 
     # Photometric pass only, window step 2, 3 iterations: about 2 s per view. The full setting (geometric
     # pass, step 1, 5 iterations) was several times slower in a first try and was never run to the end.
@@ -123,11 +126,14 @@ def main() -> None:
     if points == 0:
         raise SystemExit("fusion produced no points")
 
-    if not args.keep_maps:
-        for folder in ("depth_maps", "normal_maps", "consistency_graphs"):
-            shutil.rmtree(work / "stereo" / folder, ignore_errors=True)
-        (work / "fused.ply.vis").unlink(missing_ok=True)  # which views saw each point; nothing reads it
-        marker.unlink()  # the maps it describes are gone
+    if not args.keep_maps:  # later stages read only fused.ply
+        for entry in work.iterdir():
+            if entry.name == "fused.ply":
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)  # does not follow the image and mask links inside
+            else:
+                entry.unlink()  # includes fused.ply.vis and the patch_match.json marker
     summary = {**matched, "patch_match_minutes": matched["minutes"], "fusion_minutes": minutes,
                "points": points, "maps_kept": args.keep_maps}
     del summary["minutes"]
