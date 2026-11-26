@@ -1,8 +1,39 @@
-# Data and environments stay out of version control
-runs/
-insta360/
-.venv/
-.venv-mvs/
-__pycache__/
-*.pyc
+# Local captures and reconstruction runs
+/runs/
+/insta360/
+/captures/
+/capture[0-9]*/
+*.[iI][nN][sS][vV]
+*.[iI][nN][sS][pP]
+*.[lL][rR][vV]
+*.[mM][pP]4
+*.[mM][oO][vV]
+
+# Models and exports copied outside the run directory
+*.ply
+*.splat
+*.spz
+*.pt
+*.pth
+*.ckpt
+*.glb
+lab_collision.obj
+lab_visual.*
+lab.usd
+lab.xml
+lab_demo.xml
 MUJOCO_LOG.TXT
+
+# Python environments and caches
+.venv/
+.venv-*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+
+# Local HTML render of the thesis notes
+/docs/thesis_material.html
