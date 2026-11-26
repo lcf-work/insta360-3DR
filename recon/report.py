@@ -4,6 +4,9 @@ It also measures what the floor constraint is for, on any scene: virtual cameras
 floor look at SfM floor points 1 to 3 m away, and the height of the rendered surface on that ray
 should be close to zero. Hazy floors stop the ray well above it. Both the prior (unconstrained)
 and the final model are measured, and report_low_views.jpg shows a few such views side by side.
+
+The ceiling gets the same kind of measurement from the held-out views: on the pixels recon.ceiling
+marks as ceiling, how far below the ceiling plane the rendered surface lies.
 """
 from __future__ import annotations
 
@@ -27,6 +30,9 @@ CLEARANCE_RADIUS_M = 0.25
 SAMPLES = 400
 PROBE_SIZE, PROBE_FOV_DEG = 64, 20.0
 VIEW_W, VIEW_H, VIEW_FOV_DEG = 640, 427, 84.0
+CEILING_VIEWS = 60  # held-out views with ceiling pixels, in order
+CEILING_MIN_PIXELS = 2000
+CEILING_SAMPLES_PER_VIEW = 2000  # so that views looking straight up do not dominate
 
 
 def read(path: Path):
@@ -132,6 +138,44 @@ def low_views(run: Path, models: dict, probes: list, normal: np.ndarray) -> None
     cv2.imwrite(str(run / "report_low_views.jpg"), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
+@torch.no_grad()
+def ceiling_gaps(run: Path, params: dict, normal: np.ndarray, offset: float) -> dict | None:
+    """Distance below the ceiling plane of the rendered surface on held-out ceiling pixels."""
+    from recon.train_gs import SH_DEGREE, load_views, pixel_rays
+    from recon.train_gs import render as render_view
+
+    model = pycolmap.Reconstruction(run / "sfm" / "metric")
+    _, test, *_ = load_views(run, model, 3.0, 8)
+    full_size = json.loads((run / "keyframes.json").read_text())["image_size"]
+    n = torch.tensor(normal, dtype=torch.float32, device=DEVICE)
+    rng = np.random.default_rng(0)
+    gaps, views = [], 0
+    for view in test:
+        path = run / "ceiling" / f"{view.name}.png"
+        mask = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE) if path.exists() else None
+        if mask is None or (mask > 0).sum() < CEILING_MIN_PIXELS:
+            continue
+        size = mask.shape[0]
+        K = torch.tensor(view.K, dtype=torch.float32, device=DEVICE)
+        K[:2] *= size / full_size
+        viewmat = torch.tensor(view.viewmat, dtype=torch.float32, device=DEVICE)
+        image, alpha, _ = render_view(params, viewmat, K, size, size, SH_DEGREE, mode="RGB+ED")
+        center = -viewmat[:3, :3].T @ viewmat[:3, 3]
+        points = center + (pixel_rays(K, size, size) @ viewmat[:3, :3]) * image[..., 3:4]
+        below = (offset - points @ n).cpu().numpy()
+        pick = (mask > 0) & (alpha.cpu().numpy() > 0.5)
+        values = below[pick]
+        gaps.append(values[rng.permutation(len(values))[:CEILING_SAMPLES_PER_VIEW]])
+        views += 1
+        if views == CEILING_VIEWS:
+            break
+    if not gaps:
+        return None
+    values = np.concatenate(gaps)
+    return {"views": views, "median_cm": round(float(np.median(values)) * 100, 1),
+            "below_10cm": round(float(np.mean(values > 0.10)), 3), "below_30cm": round(float(np.mean(values > 0.30)), 3)}
+
+
 def check(checks: list, name: str, ok: bool, detail: str) -> None:
     checks.append({"check": name, "status": "ok" if ok else "warn", "detail": detail})
 
@@ -144,6 +188,7 @@ def run(run_dir: Path) -> None:
     planes = read(run_dir / "sfm" / "metric_checks.json")
     people = read(run_dir / "masks_gs" / "summary.json")
     floor = read(run_dir / "floor" / "summary.json")
+    ceiling = read(run_dir / "ceiling" / "summary.json")
     mvs = read(run_dir / "mvs" / "summary.json")
     prior =(read(run_dir / "gs_prior" / "metrics.json") or [None])[-1]
     final = (read(run_dir / "gs" / "metrics.json") or [None])[-1]
@@ -193,6 +238,17 @@ def run(run_dir: Path) -> None:
                   f"{floor['sfm_points_above_floor_in_mask']:.1%} of points above the floor wrongly included")
         else:
             check(checks, "floor masks", False, f"floor constraint disabled: {floor.get('reason')}")
+    if ceiling:
+        report["ceiling"] = {k: ceiling.get(k) for k in ("enabled", "views_with_ceiling", "footprint_m2",
+                                                         "footprint_pixels_kept", "sfm_ceiling_points_in_mask",
+                                                         "sfm_points_below_ceiling_in_mask")}
+        if ceiling.get("enabled"):
+            check(checks, "ceiling masks", ceiling["sfm_points_below_ceiling_in_mask"] <= 0.03,
+                  f"{ceiling['footprint_m2']:.0f} m2 of ceiling, {ceiling['sfm_ceiling_points_in_mask']:.0%} of "
+                  f"ceiling points covered, {ceiling['sfm_points_below_ceiling_in_mask']:.1%} of points below "
+                  f"the ceiling wrongly included")
+        else:
+            check(checks, "ceiling masks", False, f"ceiling constraint disabled: {ceiling.get('reason')}")
     if mvs:
         report["mvs"] = {k: mvs[k] for k in ("points", "views", "depth_maps", "patch_match_minutes", "fusion_minutes")}
         check(checks, "mvs points", mvs["points"] >= 1_000_000,
@@ -223,6 +279,23 @@ def run(run_dir: Path) -> None:
                   + (f", prior {report['low_view_floor_prior']['median_cm']} cm" if "low_view_floor_prior" in report else ""))
         del models
         torch.cuda.empty_cache()
+
+    if ceiling and ceiling.get("enabled"):
+        normal, offset = np.array(ceiling["plane"]["normal"]), float(ceiling["plane"]["offset"])
+        for label, folder in (("prior", "gs_prior"), ("final", "gs")):
+            params = load_splats(run_dir / folder / "checkpoint.pt")
+            if params is not None:
+                gaps = ceiling_gaps(run_dir, params, normal, offset)
+                if gaps:
+                    report[f"ceiling_gap_{label}"] = gaps
+            del params
+            torch.cuda.empty_cache()
+        if "ceiling_gap_final" in report:
+            gap = report["ceiling_gap_final"]
+            check(checks, "held-out ceiling", gap["median_cm"] <= 10.0,
+                  f"on ceiling pixels of {gap['views']} held-out views the surface is {gap['median_cm']} cm below "
+                  f"the ceiling (median)" + (f", prior {report['ceiling_gap_prior']['median_cm']} cm"
+                                              if "ceiling_gap_prior" in report else ""))
 
     if fusion:
         report["mesh"] = {k: fusion[k] for k in ("faces", "depth_kept_fraction")}

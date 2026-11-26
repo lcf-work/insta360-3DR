@@ -2,7 +2,7 @@
 
 Finished stages are skipped, so an interrupted run can simply be started again.
 Use --from STAGE to redo that stage and everything after it, and --until STAGE to stop after it.
---skip people|floor|mvs leaves out an optional stage, e.g. people for a video with nobody walking by.
+--skip people|floor|mvs|ceiling leaves out an optional stage, e.g. people for a video with nobody walking by.
 
     python -m recon.pipeline --video insta360/capture4/VID_..._016.insv --run runs/lab_016_v2
 
@@ -17,7 +17,8 @@ Stages:
   people   people that the detector missed in some frames, found by multi-view voting   (optional)
   floor    pixels that see the floor, for the floor constraint                            (optional)
   mvs      dense MVS point cloud that the final model starts from (runs in .venv-mvs)     (optional)
-  train    the final 3DGS model: MVS start, MCMC densification, completed masks, floor constraint
+  ceiling  pixels that see the ceiling, for the ceiling constraint                         (optional)
+  train    the final 3DGS model: MVS start, MCMC densification, completed masks, floor and ceiling constraints
   mesh     TSDF fusion of the final model's depth
   sim      MuJoCo, USD and OBJ/GLB export with box collision and a drop test
   report   one JSON with every stage's key numbers and pass/warn checks
@@ -30,7 +31,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-OPTIONAL = ("people", "floor", "mvs")
+OPTIONAL = ("people", "floor", "mvs", "ceiling")
 MVS_SETUP = ("uv venv .venv-mvs --python 3.11 && "
              "uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt")
 
@@ -44,6 +45,8 @@ def train_command(a) -> list[str]:
     command = ["recon.train_gs", "--run", str(a.run), "--out", "gs", "--masks", masks(a)]
     if "floor" not in a.skip:
         command += ["--floor", "floor"]
+    if "ceiling" not in a.skip:
+        command += ["--ceiling", "ceiling"]
     if "mvs" not in a.skip:  # MCMC is only tested from the dense start; without MVS the old setup is kept
         command += ["--init", "mvs/fused.ply", "--max-gaussians", "6000000", "--strategy", "mcmc"]
     return command
@@ -61,6 +64,7 @@ STAGES = (
      lambda a: ["recon.people", "--run", str(a.run), "--self-mask", str(a.self_mask)]),
     ("floor", "floor/summary.json", lambda a: ["recon.floor", "--run", str(a.run), "--masks", masks(a)]),
     ("mvs", "mvs/summary.json", lambda a: ["recon.mvs", "--run", str(a.run), "--masks", masks(a)]),
+    ("ceiling", "ceiling/summary.json", lambda a: ["recon.ceiling", "--run", str(a.run), "--masks", masks(a)]),
     ("train", "gs/lab.ply", train_command),
     ("mesh", "mesh/fused.ply", lambda a: ["recon.mesh", "--run", str(a.run), "--masks", masks(a)]),
     ("sim", "mesh/summary.json", lambda a: ["recon.sim_export", "--run", str(a.run)]),

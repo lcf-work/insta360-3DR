@@ -7,6 +7,8 @@ Every 8th usable keyframe is held out, and those views are only used for evaluat
 With --floor, pixels that see the floor (from recon.floor) get two extra losses: the rendered
 depth must match the floor plane, and Gaussians centred above the floor must not cover them.
 Without it the floor is only seen from above, and from a low camera it turns into white haze.
+--ceiling does the same for pixels that see the ceiling (from recon.ceiling), with "above" meaning on
+the room side: untextured and seen only from below, the ceiling otherwise renders tens of cm too low.
 
 With --init mvs/fused.ply the Gaussians start on the dense MVS point cloud (recon.mvs), thinned to
 --init-points on a voxel grid, instead of on the sparse SfM points. On capture3 015 this gave sharper
@@ -57,7 +59,8 @@ EVAL_VIEWS = 60
 MCMC_NOISE_LR = 5e4  # gsplat's default 5e5 moved faint Gaussians tens of cm per step here
 MCMC_REGULARIZER = 0.01  # weight of the mean opacity and the mean scale (gsplat's MCMC setting)
 
-FLOOR_FREE_MARGIN_M = 0.04  # Gaussians centred higher than this above the floor must not hide it
+# Plane constraints (floor, ceiling): weights tuned on the floor and reused for the ceiling.
+FLOOR_FREE_MARGIN_M = 0.04  # Gaussians centred further than this from the plane, room side, must not hide it
 FLOOR_DEPTH_WEIGHT = 0.1
 FLOOR_FREE_WEIGHT = 0.1
 FLOOR_LOSS_START = 500
@@ -73,8 +76,9 @@ class View:
 
 
 class ViewDataset(Dataset):
-    def __init__(self, run: Path, views: list[View], masks: str = "masks", floor: str | None = None):
-        self.run, self.views, self.masks, self.floor = run, views, masks, floor
+    def __init__(self, run: Path, views: list[View], masks: str = "masks", planes: dict[str, str] | None = None):
+        """`planes` maps a constraint name (floor, ceiling) to its mask folder under the run."""
+        self.run, self.views, self.masks, self.planes = run, views, masks, planes or {}
 
     def __len__(self) -> int:
         return len(self.views)
@@ -87,11 +91,11 @@ class ViewDataset(Dataset):
             raise FileNotFoundError(name)
         item = {"image": torch.from_numpy(image[..., ::-1].copy()), "mask": torch.from_numpy(mask > 0),
                 "index": index}
-        if self.floor is not None:
-            floor = cv2.imread(str(self.run / self.floor / f"{name}.png"), cv2.IMREAD_GRAYSCALE)
-            if floor is None:
-                raise FileNotFoundError(f"{self.floor}/{name}.png")
-            item["floor"] = torch.from_numpy(floor > 0)
+        for plane, folder in self.planes.items():
+            pixels = cv2.imread(str(self.run / folder / f"{name}.png"), cv2.IMREAD_GRAYSCALE)
+            if pixels is None:
+                raise FileNotFoundError(f"{folder}/{name}.png")
+            item[plane] = torch.from_numpy(pixels > 0)
         return item
 
 
@@ -313,16 +317,21 @@ def export(params, out: Path) -> int:
     return int(keep.sum())
 
 
-def floor_setup(run: Path, floor: str | None):
-    """The floor plane (normal, offset) when the floor constraint is enabled, otherwise None."""
-    if floor is None:
+def plane_setup(run: Path, name: str, folder: str | None):
+    """(normal, offset) of the floor or ceiling plane when its constraint is enabled, otherwise None.
+
+    The normal points into the room, so normal . x - offset > 0 on the cameras' side, and plane_depth
+    treats rays going towards the plane as hits.
+    """
+    if folder is None:
         return None
-    summary = json.loads((run / floor / "summary.json").read_text())
+    summary = json.loads((run / folder / "summary.json").read_text())
     if not summary.get("enabled", False):
-        print(f"floor constraint disabled by {floor}/summary.json: {summary.get('reason')}", flush=True)
+        print(f"{name} constraint disabled by {folder}/summary.json: {summary.get('reason')}", flush=True)
         return None
-    plane = json.loads((run / "sfm" / "metric_checks.json").read_text())["floor"]
-    return torch.tensor(plane["normal"], dtype=torch.float32, device=DEVICE), float(plane["offset"])
+    plane = json.loads((run / "sfm" / "metric_checks.json").read_text())[name]
+    sign = -1.0 if name == "ceiling" else 1.0  # stored normals point up
+    return torch.tensor(plane["normal"], dtype=torch.float32, device=DEVICE) * sign, float(plane["offset"]) * sign
 
 
 def train(args: argparse.Namespace) -> None:
@@ -332,8 +341,9 @@ def train(args: argparse.Namespace) -> None:
         args.run, model, args.max_blur, args.test_every)
     print(f"keyframes: {n_keyframes}, sharp and registered: {n_usable}, "
           f"train views: {len(train_views)}, test views: {len(test_views)}, masks: {args.masks}", flush=True)
-    floor_plane = floor_setup(args.run, args.floor)
-    print(f"floor constraint: {'on' if floor_plane else 'off'}", flush=True)
+    folders = {"floor": args.floor, "ceiling": args.ceiling}
+    planes = {name: plane for name in folders if (plane := plane_setup(args.run, name, folders[name])) is not None}
+    print(f"plane constraints: {', '.join(planes) or 'none'}", flush=True)
 
     centers = np.array([-v.viewmat[:3, :3].T @ v.viewmat[:3, 3] for v in train_views])
     scene_scale = 1.1 * float(np.linalg.norm(centers - centers.mean(0), axis=1).max())
@@ -368,7 +378,7 @@ def train(args: argparse.Namespace) -> None:
     viewmats = torch.tensor(np.array([v.viewmat for v in train_views]), dtype=torch.float32, device=DEVICE)
     Ks = torch.tensor(np.array([v.K for v in train_views]), dtype=torch.float32, device=DEVICE)
     exposures = torch.tensor([v.exposure_id for v in train_views], device=DEVICE)
-    dataset = ViewDataset(args.run, train_views, args.masks, args.floor if floor_plane else None)
+    dataset = ViewDataset(args.run, train_views, args.masks, {name: folders[name] for name in planes})
     loader = DataLoader(dataset, batch_size=1, shuffle=True, num_workers=6,
                         persistent_workers=True, pin_memory=True, prefetch_factor=2)
     batches = iter(loader)
@@ -376,7 +386,7 @@ def train(args: argparse.Namespace) -> None:
 
     output = args.run / args.out
     output.mkdir(exist_ok=True)
-    history, floor_terms = [], {"depth": [], "free": []}
+    history, plane_terms = [], {f"{name}_{term}": [] for name in planes for term in ("depth", "free")}
     started = time.time()
     for step in range(args.steps):
         try:
@@ -390,7 +400,7 @@ def train(args: argparse.Namespace) -> None:
         height, width = gt.shape[:2]
         sh_degree = min(step // 1000, SH_DEGREE)
 
-        if floor_plane is None:
+        if not planes:
             pred, info = render(params, viewmats[index], Ks[index], width, height, sh_degree)
         else:
             image, _, info = render(params, viewmats[index], Ks[index], width, height, sh_degree, mode="RGB+ED")
@@ -404,26 +414,28 @@ def train(args: argparse.Namespace) -> None:
         if mcmc:
             loss = loss + MCMC_REGULARIZER * (torch.sigmoid(params["opacities"]).mean() + scales.mean())
 
-        if floor_plane is not None and step >= FLOOR_LOSS_START:
-            floor_small = batch["floor"][0].to(DEVICE, non_blocking=True)
-            if int(floor_small.sum()) >= FLOOR_MIN_PIXELS:
-                normal, plane_offset = floor_plane
-                factor = height // floor_small.shape[0]
-                if rays is None:
-                    rays = pixel_rays(Ks[0], width, height)
-                floor_full = floor_small.repeat_interleave(factor, 0).repeat_interleave(factor, 1)
-                target, _, _ = plane_depth(viewmats[index], rays, normal, plane_offset)
-                selected = floor_full & torch.isfinite(target)
-                depth_loss = (torch.abs(depth[selected] - target[selected]) / target[selected]).mean()
-                with torch.no_grad():
-                    above = params["means"] @ normal - plane_offset > FLOOR_FREE_MARGIN_M
-                small_K = Ks[index].clone()
-                small_K[:2] /= factor
-                alpha_above = render_alpha(params, above, viewmats[index], small_K, width // factor, height // factor)
-                free_loss = alpha_above[floor_small].mean()
-                loss = loss + FLOOR_DEPTH_WEIGHT * depth_loss + FLOOR_FREE_WEIGHT * free_loss
-                floor_terms["depth"].append(depth_loss.item())
-                floor_terms["free"].append(free_loss.item())
+        for name, (normal, plane_offset) in planes.items():
+            if step < FLOOR_LOSS_START:
+                break
+            small = batch[name][0].to(DEVICE, non_blocking=True)
+            if int(small.sum()) < FLOOR_MIN_PIXELS:
+                continue
+            factor = height // small.shape[0]
+            if rays is None:
+                rays = pixel_rays(Ks[0], width, height)
+            full = small.repeat_interleave(factor, 0).repeat_interleave(factor, 1)
+            target, _, _ = plane_depth(viewmats[index], rays, normal, plane_offset)
+            selected = full & torch.isfinite(target)
+            depth_loss = (torch.abs(depth[selected] - target[selected]) / target[selected]).mean()
+            with torch.no_grad():
+                room_side = params["means"] @ normal - plane_offset > FLOOR_FREE_MARGIN_M
+            small_K = Ks[index].clone()
+            small_K[:2] /= factor
+            alpha = render_alpha(params, room_side, viewmats[index], small_K, width // factor, height // factor)
+            free_loss = alpha[small].mean()
+            loss = loss + FLOOR_DEPTH_WEIGHT * depth_loss + FLOOR_FREE_WEIGHT * free_loss
+            plane_terms[f"{name}_depth"].append(depth_loss.item())
+            plane_terms[f"{name}_free"].append(free_loss.item())
         if not math.isfinite(loss.item()):
             raise RuntimeError(f"loss became non-finite at step {step}")
 
@@ -450,16 +462,16 @@ def train(args: argparse.Namespace) -> None:
         done = step + 1
         if done % 200 == 0:
             elapsed = time.time() - started
-            extra = (f" floor_depth={np.mean(floor_terms['depth']):.4f} floor_free={np.mean(floor_terms['free']):.4f}"
-                     if floor_terms["depth"] else "")
-            floor_terms = {"depth": [], "free": []}
+            extra = "".join(f" {key}={np.mean(values):.4f}" for key, values in plane_terms.items() if values)
+            plane_terms = {key: [] for key in plane_terms}
             print(f"step {done}/{args.steps} loss={loss.item():.4f}{extra} gaussians={count} "
                   f"vram={torch.cuda.max_memory_allocated() / 2**30:.1f}GB "
                   f"eta={(args.steps - done) * elapsed / done / 60:.0f}min", flush=True)
         if done % args.eval_every == 0 or done == args.steps:
             metrics = evaluate(params, args.run, test_views, output / "renders" / f"step_{done:06d}", args.masks)
             metrics.update(step=done, gaussians=count, minutes=(time.time() - started) / 60,
-                           masks=args.masks, floor_constraint=floor_plane is not None, init=args.init,
+                           masks=args.masks, floor_constraint="floor" in planes,
+                           ceiling_constraint="ceiling" in planes, init=args.init,
                            strategy=args.strategy)
             history.append(metrics)
             (output / "metrics.json").write_text(json.dumps(history, indent=1))
@@ -479,6 +491,8 @@ def main() -> None:
     parser.add_argument("--out", default="gs", help="output folder under the run")
     parser.add_argument("--masks", default="masks", help="mask folder under the run")
     parser.add_argument("--floor", default=None, help="floor mask folder under the run (enables the floor constraint)")
+    parser.add_argument("--ceiling", default=None,
+                        help="ceiling mask folder under the run (enables the ceiling constraint)")
     parser.add_argument("--steps", type=int, default=30_000)
     parser.add_argument("--eval-every", type=int, default=5_000)
     parser.add_argument("--max-blur", type=float, default=3.0)

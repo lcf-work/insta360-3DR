@@ -1,6 +1,10 @@
-"""Render the comparison figures of docs/recon_pipeline.html from the 015 runs (capture3).
+"""Render the comparison figures of docs/recon_pipeline.html from the 015 runs (capture3) and 018 (capture5).
 
-    PYTHONPATH=. .venv/bin/python docs/src/recon_pipeline/make_figures.py [hero heldout lowview points]
+    PYTHONPATH=. .venv/bin/python docs/src/recon_pipeline/make_figures.py [hero heldout lowview points ceiling]
+
+ceiling is cut from the held-out renders that training saves (gs*/renders/step_030000), so it needs no model:
+runs/lab_018/gs_no_ceiling keeps only those renders and metrics of the model trained without the ceiling
+constraint.
 
 Models: the old pipeline (runs/lab_015_v2/gs_prior), the floor constraint alone (runs/lab_015_v2/gs_floor_only),
 free gaussian aligned to our frame (runs/lab_015_quality/free_gaussian_aligned) and the new pipeline
@@ -32,6 +36,8 @@ HERO_VIEW = "lens0_down/000999.jpg"
 QUALITY = [cv2.IMWRITE_JPEG_QUALITY, 84]
 NEW = os.environ.get("NEW_MODEL", "lab_015_v2/gs")  # override to preview before that run exists
 FLOOR_ONLY = "lab_015_v2/gs_floor_only"  # SfM start plus the floor constraint; rebuild as the docstring says
+CEILING_RUN = Path("runs/lab_018")
+CEILING_VIEWS = ("000_lens0_center_000011.jpg", "020_lens0_right_002040.jpg")  # held out, nobody in view
 
 
 def render_view(name: str, view, size: int) -> np.ndarray:
@@ -141,14 +147,29 @@ def points(size: int = 560) -> None:
     cv2.imwrite(str(FIG / "points.jpg"), row(tiles, 12), QUALITY)
 
 
+def ceiling() -> None:
+    """Photo, without and with the ceiling constraint; the upper half of each view, where ceiling meets curtains."""
+    rows = []
+    for name in CEILING_VIEWS:
+        saved = [cv2.imread(str(CEILING_RUN / model / "renders" / "step_030000" / name))
+                 for model in ("gs_no_ceiling", "gs")]  # each is photo | render
+        size = saved[0].shape[0]
+        tiles = [saved[0][:, :size], saved[0][:, size:], saved[1][:, size:]]
+        rows.append(row([cv2.resize(t[200:1000], (480, 240), interpolation=cv2.INTER_AREA) for t in tiles]))
+    spacer = np.full((10, rows[0].shape[1], 3), 255, np.uint8)
+    cv2.imwrite(str(FIG / "ceiling.jpg"), np.vstack([rows[0], spacer, rows[1]]), QUALITY)
+
+
 def main() -> None:
-    which = set(sys.argv[1:]) or {"hero", "heldout", "lowview", "points"}
+    which = set(sys.argv[1:]) or {"hero", "heldout", "lowview", "points", "ceiling"}
     if which & {"hero", "heldout"}:
         hero_and_heldout(which)
     if "lowview" in which:
         lowview()
     if "points" in which:
         points()
+    if "ceiling" in which:
+        ceiling()
     print("wrote", ", ".join(sorted(which)))
 
 

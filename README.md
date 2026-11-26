@@ -47,6 +47,7 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 
 - `--dry-run` 显示将运行的阶段和命令。
 - `--skip people` 跳过多视图人物遮罩补全，仍保留逐帧的人物检测。`--skip mvs` 改用 SfM 点云初始化训练，此时可省去 `.venv-mvs`。
+- `--skip floor`、`--skip ceiling` 分别去掉训练中的地面约束和天花板约束。天花板约束假设整个吊顶是一块水平面；斜顶、跌级吊顶或有横梁的房间应跳过。
 - 中断后用相同的命令和运行目录续跑。`--from sim` 从仿真导出阶段重做，`--until mesh` 运行到 TSDF 网格阶段。各阶段的日志在 `runs/<name>/logs/`。
 
 ## 输出文件

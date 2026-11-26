@@ -162,6 +162,7 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
     <li class="sub"><a href="#pose">位姿与真实尺度</a></li>
     <li class="sub"><a href="#mvs">稠密初始化（MVS）</a></li>
     <li class="sub"><a href="#floor">地面约束</a></li>
+    <li class="sub"><a href="#ceiling">天花板约束</a></li>
     <li class="sub"><a href="#train">训练 3DGS</a></li>
     <li class="sub"><a href="#sim">网格与碰撞</a></li>
     <li class="sub"><a href="#report">质量报告</a></li>
@@ -173,10 +174,10 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
 
 <main>
 <header>
-  <div class="eyebrow">技术说明 · 2026-11-25 · 代码 recon/</div>
+  <div class="eyebrow">技术说明 · 2026-11-26 · 代码 recon/</div>
   <h1>从一段 360° 视频到可仿真的实验室</h1>
   <p class="lead">用 Insta360 手持绕实验室拍一段视频，一条命令得到三样东西：可以自由漫游的 3D Gaussian Splatting（3DGS）场景，带真实尺度的三角网格，以及 MuJoCo 和 Isaac Sim 能直接加载的碰撞场景。全程在本机运行，不需要人工标注，不依赖任何在线服务或大模型。</p>
-  <p class="meta">下文数字默认来自 capture3 的 015 视频（<code>runs/lab_015_v2</code>）。标注 capture4 的来自 016 视频（<code>runs/lab_016_v2</code>）。</p>
+  <p class="meta">下文数字默认来自 capture3 的 015 视频（<code>runs/lab_015_v2</code>）。标注 capture4 的来自 016 视频（<code>runs/lab_016_v2</code>），标注 capture5 的来自 018 视频（<code>runs/lab_018</code>）。</p>
 
   <div class="kpis">
     <div class="kpi"><b>27.99 <small>dB</small></b><span>320 个留出视角的 PSNR<br>旧流程 27.52 dB</span></div>
@@ -204,16 +205,16 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
 </div>
 
 <h2 id="overview">流程总览</h2>
-<p>同一个 .insv 文件里既有两路鱼眼视频，也有 1000 Hz 的 IMU。图像负责恢复几何和外观，IMU 负责真实尺度和重力方向。流程分 14 个阶段，每个阶段把结果写进运行目录，后一个阶段从文件读取，所以中断后可以接着跑。</p>
+<p>同一个 .insv 文件里既有两路鱼眼视频，也有 1000 Hz 的 IMU。图像负责恢复几何和外观，IMU 负责真实尺度和重力方向。流程分 15 个阶段，每个阶段把结果写进运行目录，后一个阶段从文件读取，所以中断后可以接着跑。</p>
 
 <figure class="wide">
 <div class="diagram">
-<svg viewBox="0 0 980 430" role="img" aria-label="流程图：输入、相机与尺度、3DGS、仿真与验收四组共 14 个阶段，mvs 为新增阶段">
+<svg viewBox="0 0 980 498" role="img" aria-label="流程图：输入、相机与尺度、3DGS、仿真与验收四组共 15 个阶段，mvs 和 ceiling 为新增阶段">
   <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
-  <rect class="dg-lane" x="10" y="10" width="225" height="410" rx="10"/>
-  <rect class="dg-lane" x="255" y="10" width="225" height="410" rx="10"/>
-  <rect class="dg-lane" x="500" y="10" width="225" height="410" rx="10"/>
-  <rect class="dg-lane" x="745" y="10" width="225" height="410" rx="10"/>
+  <rect class="dg-lane" x="10" y="10" width="225" height="478" rx="10"/>
+  <rect class="dg-lane" x="255" y="10" width="225" height="478" rx="10"/>
+  <rect class="dg-lane" x="500" y="10" width="225" height="478" rx="10"/>
+  <rect class="dg-lane" x="745" y="10" width="225" height="478" rx="10"/>
   <text class="dg-head" x="26" y="36">输入</text>
   <text class="dg-head" x="271" y="36">相机与尺度</text>
   <text class="dg-head" x="516" y="36">3DGS</text>
@@ -225,8 +226,8 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
   <rect class="dg-box" x="24" y="130" width="197" height="62" rx="7"/>
   <text class="dg-text" x="36" y="154">遮罩</text><text class="dg-small" x="36" y="172">镜头圈、手和杆、人</text><text class="dg-code" x="36" y="186">masks</text>
   <path class="dg-line" d="M122 114 V128" marker-end="url(#ar)"/>
-  <rect class="dg-box" x="24" y="330" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
-  <text class="dg-small" x="36" y="354">输入：一个 .insv 文件</text><text class="dg-small" x="36" y="374">手动输入：手和杆的多边形</text><text class="dg-code" x="36" y="394">configs/self_mask_*.json</text>
+  <rect class="dg-box" x="24" y="398" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
+  <text class="dg-small" x="36" y="422">输入：一个 .insv 文件</text><text class="dg-small" x="36" y="442">手动输入：手和杆的多边形</text><text class="dg-code" x="36" y="462">configs/self_mask_*.json</text>
 
   <!-- column 2 -->
   <rect class="dg-box" x="269" y="52" width="197" height="62" rx="7"/>
@@ -246,12 +247,14 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
   <text class="dg-text" x="526" y="142">人影补全</text><text class="dg-small" x="526" y="160">三维投票找漏检的人</text><text class="dg-code" x="650" y="142">people</text>
   <rect class="dg-box opt" x="514" y="188" width="197" height="56" rx="7"/>
   <text class="dg-text" x="526" y="210">地面像素</text><text class="dg-small" x="526" y="228">哪些像素看到地面</text><text class="dg-code" x="650" y="210">floor</text>
-  <rect class="dg-box new" x="514" y="256" width="197" height="56" rx="7"/>
+  <rect class="dg-box opt new" x="514" y="256" width="197" height="56" rx="7"/>
   <text class="dg-text" x="526" y="278">MVS 稠密点云</text><text class="dg-small" x="526" y="296">1879 万点，训练的起点</text><text class="dg-code" x="672" y="278">mvs</text>
-  <rect class="dg-box" x="514" y="324" width="197" height="56" rx="7"/>
-  <text class="dg-text" x="526" y="346">最终 3DGS</text><text class="dg-small" x="526" y="364">稠密起点、MCMC、地面约束</text><text class="dg-code" x="650" y="346">train</text>
-  <path class="dg-line" d="M612 108 V118" marker-end="url(#ar)"/><path class="dg-line" d="M612 176 V186" marker-end="url(#ar)"/><path class="dg-line" d="M612 244 V254" marker-end="url(#ar)"/><path class="dg-line" d="M612 312 V322" marker-end="url(#ar)"/>
-  <text class="dg-small" x="526" y="404">虚线框可用 --skip 跳过</text>
+  <rect class="dg-box opt new" x="514" y="324" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="346">天花板像素</text><text class="dg-small" x="526" y="364">哪些像素看到天花板</text><text class="dg-code" x="650" y="346">ceiling</text>
+  <rect class="dg-box" x="514" y="392" width="197" height="56" rx="7"/>
+  <text class="dg-text" x="526" y="414">最终 3DGS</text><text class="dg-small" x="526" y="432">MCMC、地面与天花板约束</text><text class="dg-code" x="650" y="414">train</text>
+  <path class="dg-line" d="M612 108 V118" marker-end="url(#ar)"/><path class="dg-line" d="M612 176 V186" marker-end="url(#ar)"/><path class="dg-line" d="M612 244 V254" marker-end="url(#ar)"/><path class="dg-line" d="M612 312 V322" marker-end="url(#ar)"/><path class="dg-line" d="M612 380 V390" marker-end="url(#ar)"/>
+  <text class="dg-small" x="526" y="472">虚线框可用 --skip 跳过</text>
 
   <!-- column 4 -->
   <rect class="dg-box" x="759" y="52" width="197" height="62" rx="7"/>
@@ -261,16 +264,16 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
   <rect class="dg-box" x="759" y="208" width="197" height="62" rx="7"/>
   <text class="dg-text" x="771" y="232">质量报告</text><text class="dg-small" x="771" y="250">每项检查 ok / warn</text><text class="dg-code" x="771" y="264">report</text>
   <path class="dg-line" d="M857 114 V128" marker-end="url(#ar)"/><path class="dg-line" d="M857 192 V206" marker-end="url(#ar)"/>
-  <rect class="dg-box" x="759" y="330" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
-  <text class="dg-small" x="771" y="354">输出：gs/lab.ply</text><text class="dg-small" x="771" y="374">mesh/lab.xml、lab.usd</text><text class="dg-small" x="771" y="394">report.txt</text>
+  <rect class="dg-box" x="759" y="398" width="197" height="76" rx="7" style="fill:none;stroke-dasharray:3 4"/>
+  <text class="dg-small" x="771" y="422">输出：gs/lab.ply</text><text class="dg-small" x="771" y="442">mesh/lab.xml、lab.usd</text><text class="dg-small" x="771" y="462">report.txt</text>
 
   <!-- between columns -->
   <path class="dg-line" d="M221 161 H240 V83 H267" marker-end="url(#ar)"/>
   <path class="dg-line" d="M466 317 H485 V80 H512" marker-end="url(#ar)"/>
-  <path class="dg-line" d="M711 352 H730 V83 H757" marker-end="url(#ar)"/>
+  <path class="dg-line" d="M711 420 H730 V83 H757" marker-end="url(#ar)"/>
 </svg>
 </div>
-<figcaption>14 个阶段分四组，每组从上往下执行，再进入右边一组。<b>青色</b>是这次新增的 MVS 阶段，虚线框是可以跳过的阶段。</figcaption>
+<figcaption>15 个阶段分四组，每组从上往下执行，再进入右边一组。<b>青色</b>是相对旧流程新增的两个阶段（mvs 和 ceiling），虚线框是可以跳过的阶段。</figcaption>
 </figure>
 
 <div class="table-wrap">
@@ -287,14 +290,15 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
 <tr><td><code>people</code><span class="tag">可跳过</span></td><td>在三维里投票，找出检测器在部分帧里漏掉的人，补进遮罩</td><td class="num">1 分</td></tr>
 <tr><td><code>floor</code><span class="tag">可跳过</span></td><td>用平面视差找出每张图里看到地面的像素</td><td class="num">7 分</td></tr>
 <tr><td><code>mvs</code><span class="tag new">新增</span></td><td>COLMAP PatchMatch 逐像素求深度，多视角一致的深度融合成稠密点云</td><td class="num">103 分</td></tr>
-<tr><td><code>train</code></td><td>从稠密点云出发，用 MCMC 策略训练最终 3DGS，加地面约束</td><td class="num">52 分</td></tr>
+<tr><td><code>ceiling</code><span class="tag new">新增</span></td><td>用天花板平面和稠密点云的遮挡关系，找出每张图里看到天花板的像素</td><td class="num">1 分</td></tr>
+<tr><td><code>train</code></td><td>从稠密点云出发，用 MCMC 策略训练最终 3DGS，加地面和天花板约束</td><td class="num">62 分</td></tr>
 <tr><td><code>mesh</code></td><td>渲染深度，筛掉不可靠的像素，TSDF 融合成网格</td><td class="num">2 分</td></tr>
 <tr><td><code>sim</code></td><td>体素化后合并成碰撞盒，导出 MuJoCo / USD / OBJ，跑跌落测试</td><td class="num">12 分</td></tr>
 <tr><td><code>report</code></td><td>汇总各阶段数字，逐项给出 ok 或 warn</td><td class="num">1 分</td></tr>
 </tbody>
 </table>
 </div>
-<p class="meta">用时在 RTX 4080 SUPER（16 GB）、31 GB 内存的工作站上测得。mvs 和 train 是 015 的实测，其余是 capture4 的实测。MVS 的用时和训练视角数成正比，大约每 1000 个视角 45 分钟。</p>
+<p class="meta">用时在 RTX 4080 SUPER（16 GB）、31 GB 内存的工作站上测得。mvs 是 015 的实测，ceiling 和 train 是 018 的实测（不加天花板约束时 train 约 50 分），其余是 capture4 的实测。MVS 的用时和训练视角数成正比，大约每 1000 个视角 45 分钟。</p>
 
 <h2 id="run">怎么运行</h2>
 <p>所有命令都在项目根目录下执行。MVS 需要带 CUDA 的 pycolmap，它和项目环境里的 CPU 版同名冲突，所以单独放在 <code>.venv-mvs</code>，第一次使用前装一次：</p>
@@ -312,7 +316,7 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 <table>
 <thead><tr><th>参数</th><th>作用</th></tr></thead>
 <tbody>
-<tr><td><code>--skip people floor mvs</code></td><td>跳过可选阶段。跳过 people 时后续阶段用原始遮罩；跳过 floor 时不加地面约束；跳过 mvs 时从 SfM 稀疏点开始、用默认致密化策略训练（即旧流程）</td></tr>
+<tr><td><code>--skip people floor mvs ceiling</code></td><td>跳过可选阶段。跳过 people 时后续阶段用原始遮罩；跳过 floor 或 ceiling 时不加对应的地面或天花板约束；跳过 mvs 时从 SfM 稀疏点开始、用默认致密化策略训练（即旧流程）</td></tr>
 <tr><td><code>--from 阶段名</code></td><td>重做这个阶段和它之后的所有阶段</td></tr>
 <tr><td><code>--until 阶段名</code></td><td>跑到这个阶段为止</td></tr>
 <tr><td><code>--dry-run</code></td><td>只列出将要执行的命令</td></tr>
@@ -451,7 +455,38 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 </ul>
 <p>"哪些像素看到地面"由 floor 阶段判断：用地面平面诱导的单应把相邻关键帧变换过来，地面上的纹理会完全对齐，地面以上的物体会因视差错开。夜间暖光下白墙和地面颜色几乎一样，单看颜色分不开。</p>
 
-<h3 id="train"><span class="no">6</span>训练 3DGS</h3>
+<h3 id="ceiling"><span class="no">6</span>天花板约束：把天花板放回原处</h3>
+<p>天花板的问题和地面同源：白色吊顶几乎没有纹理，MVS 在上面求不出深度；所有视角都在天花板下方 1 m 左右，看过去的角度变化很小，颜色损失分不出高斯是贴在天花板上，还是悬在它下面几十厘米。capture5 上不加约束时，留出视角里天花板像素的渲染表面比真实天花板低 40 cm（中位数），窗帘顶上鼓起一团，墙和天花板的交线也没了。</p>
+<figure class="wide">
+  <img src="fig/ceiling.jpg" alt="两个留出视角的上半部分，每行三张：真实照片、不加天花板约束、加天花板约束。不加约束时窗帘顶部弯折、墙顶交线消失、远处的筒灯和风口缺失；加约束后与照片一致">
+  <div class="labels c3"><span>真实照片</span><span>不加天花板约束</span><span class="ours">加天花板约束</span></div>
+  <figcaption>capture5 的两个留出视角，只截上半部分。不加约束时，第一行窗帘顶部被一团压低的"天花板"压弯，第二行墙顶交线和远处的筒灯、风口都没了；加约束后和照片一致。</figcaption>
+</figure>
+<p>约束的形式照搬地面：对"看到天花板的像素"加深度项和空间项，权重和起始步数都和地面相同，只是方向反过来，空间项管的是低于天花板 4 cm 以上的高斯。</p>
+<p>难的是判断哪些像素看到天花板。floor 阶段靠平面视差，可天花板没有纹理，没有视差可比。ceiling 阶段改用纯几何判断，一个像素要同时满足三条：</p>
+<ul>
+  <li><b>视线打在天花板上</b>：视线向上，和天花板平面的交点落在天花板范围内。范围是平面上下 5 cm 内的稀疏点和稠密点占据的区域，补上空洞后，边界再往里收 30 cm，避开墙边。</li>
+  <li><b>途中没有遮挡</b>：遮挡物取 MVS 点云里低于天花板 10 cm 以上、每个 5 cm 体素至少 10 个点的部分，比如窗帘、柜顶、吊着的灯。零散的噪点不算，否则天花板下那层 MVS 噪点会把掩码打成筛子。</li>
+  <li><b>不在遮罩里</b>：镜头圈、手和杆、人。</li>
+</ul>
+<p>验收用 SfM 稀疏点（判断遮挡时没用到它们）：capture5 上，贴着天花板的 SfM 点有 77% 落进了掩码，低于天花板 10 cm 到 1.5 m 的点被误收的只有 0.17%。2452 个视角看到了天花板，平均占画面 29%，整个阶段不到 1 分钟。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>capture5，60 个留出视角</th><th class="num">不加天花板约束</th><th class="num">加天花板约束</th></tr></thead>
+<tbody>
+<tr><td>PSNR (dB)</td><td class="num">25.59</td><td class="num">25.89</td></tr>
+<tr><td>SSIM</td><td class="num">0.843</td><td class="num">0.844</td></tr>
+<tr><td>天花板像素的渲染表面低于天花板（中位数）</td><td class="num">39.6 cm</td><td class="num">0.2 cm</td></tr>
+<tr><td>其中低于 10 cm 以上的比例</td><td class="num">97%</td><td class="num">0%</td></tr>
+<tr><td>低视角雾层高度（地面不受影响）</td><td class="num">3.2 cm</td><td class="num">3.2 cm</td></tr>
+<tr><td>训练用时</td><td class="num">49 分</td><td class="num">62 分</td></tr>
+</tbody>
+</table>
+</div>
+<p>天花板偏差是在留出视角的天花板掩码上量的，训练时约束的也是同一类像素，所以它说明约束在没见过的视角上同样成立，不算独立的精度证据。独立的证据是 PSNR 高了 0.3 dB，以及上图。多出的 13 分钟来自每步多渲染一次天花板空间项。</p>
+<p>网格也跟着变好：天花板不再忽高忽低，mesh 阶段通过多视角一致性检查的深度像素从 63% 升到 84%，天花板下那些虚假的碰撞盒没了，碰撞盒从 15,915 个降到 14,600 个，跌落测试仍然 0 失败。</p>
+
+<h3 id="train"><span class="no">7</span>训练 3DGS</h3>
 <p>用 gsplat 1.5.3 训练 30000 步。损失只算遮罩内的像素：0.8 × L1 + 0.2 × (1 − SSIM)。相机会自动曝光，两个镜头的色彩也不同，所以每个"帧 × 镜头"学一组颜色增益和偏移，免得亮度差被烘进几何。起点是 MVS 的 450 万个点。</p>
 <p>高斯的增删用 MCMC 策略：训练前期逐步把高斯填满到 600 万个，之后总数不变；不透明度降到接近 0 的高斯被搬到不透明度高的地方，接近透明的高斯会被加一点随机位置扰动，去探索还没覆盖好的区域。和 gsplat 默认的"克隆、分裂、删除"策略相比，015 上留出视角 PSNR 高约 0.25 dB，地面雾层相同，训练时间都是 50 多分钟，显存峰值约 8.5 GB。</p>
 <div class="note">
@@ -475,7 +510,7 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 </div>
 <p class="meta">三组都是从 300 万个 MVS 点出发、上限 500 万的短测试，诊断输出见 <code>runs/lab_015_quality/logs/</code> 下的 <code>train_mcmc_diag.log</code> 和 <code>probe_*.log</code>。</p>
 
-<h3 id="sim"><span class="no">7</span>网格与碰撞</h3>
+<h3 id="sim"><span class="no">8</span>网格与碰撞</h3>
 <p>高斯不能直接用于物理仿真。mesh 阶段从所有视角渲染深度，只保留不透明度高、在多个视角间一致的像素，融合进 1.5 cm 的 TSDF 体素，提取三角网格。sim 阶段把网格表面按 6 cm 体素化，贪心合并成轴对齐的盒子；地面定为 z = 0，体素边界对齐桌面；再加上地面、天花板和四周墙，导出 MuJoCo（<code>lab.xml</code>）、Isaac Sim（<code>lab.usd</code>）和 OBJ/GLB。</p>
 <figure class="wide">
   <img src="fig/mesh_triptych_015.jpg" alt="同一视角三联图：3DGS 渲染、带贴图的网格、叠加青色碰撞盒的网格">
@@ -484,7 +519,7 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 </figure>
 <p>验收用跌落测试：300 个半径 5 cm 的球从空中落下，穿过地面、穿过桌面等表面、离开房间的都算失败。015 新流程的结果是 300 个球没有一个穿过地面或表面，也没有离开房间，其中 91 个停在家具上；碰撞盒共 13,678 个。</p>
 
-<h3 id="report"><span class="no">8</span>质量报告</h3>
+<h3 id="report"><span class="no">9</span>质量报告</h3>
 <p>最后一个阶段把各阶段的关键数字汇总到 <code>report.txt</code> 和 <code>report.json</code>。有 warn 时，先看对应阶段的日志。015 新流程的报告：</p>
 <pre><code>run runs/lab_015_v2: OK
   [ok  ] keyframes sharp: 255/301 keyframes under 3 px blur
@@ -499,6 +534,9 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
   [ok  ] low-view floor: from 30 cm, rays to floor points stop 4.6 cm above the floor (median), prior 21.8 cm
   [ok  ] collision drop test: 300 balls: 0 through floor, 0 through surfaces, 0 left the room</code></pre>
 <p>报告里的 PSNR 是训练结束时在 60 个留出视角上的快速评估（27.77 dB，旧流程 27.23 dB）。文档开头的 27.99 dB 用的是全部 320 个留出视角，和<a href="#experiment">对比实验</a>的口径一致。"低视角"一项会把虚拟相机放在已注册相机正下方、离地 30 cm，所以换房间也能用；对应的对比图在 <code>report_low_views.jpg</code>。</p>
+<p>上面的报告早于天花板约束。跑过 ceiling 阶段的运行会多两项检查，capture5 的结果是：</p>
+<pre><code>  [ok  ] ceiling masks: 84 m2 of ceiling, 77% of ceiling points covered, 0.2% of points below the ceiling wrongly included
+  [ok  ] held-out ceiling: on ceiling pixels of 60 held-out views the surface is 0.2 cm below the ceiling (median), prior 46.5 cm</code></pre>
 
 <h2 id="experiment">对比实验：为什么之前不如 free gaussian</h2>
 <p>我们把同一段 015 视频上传到在线 3DGS 服务 free gaussian，它的结果文件更大（498 万个高斯），地面平整没有雾，看起来比我们的旧流程精细。下载的文件夹里有它的相机参数（<code>cameras.json</code>），可以看出它的输入和我们一样：每个镜头 5 张 1600×1600、90° 的针孔图，共 1700 张，比我们的 2230 张训练图还少。它多出来的是一个 1798 万点的稠密点云，高斯中心离这些点的中位距离只有 6 mm。</p>
@@ -543,7 +581,9 @@ uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
 <ul>
   <li><b>贴地看竖直面仍有斑点</b>。MCMC 让碎斑少了一些，但离地 30 cm 看桌子侧面、纸箱侧面时仍比 free gaussian 多，个别地方还有零星的小黑点。我们推测和快速模式 MVS 的深度噪声有关，可以试 MVS 完整模式，代价是深度估计的时间要翻几倍。</li>
   <li><b>MCMC 的提升只在 015 上测过</b>。实验脚本和一键流程各跑了一次（28.01 和 27.99 dB），还没换随机种子，也没在 capture4 上验证。跳过 mvs 时流程仍用默认策略，因为 MCMC 只在稠密起点上测过。</li>
-  <li><b>MVS 阶段只在 015 上验证过</b>。capture4 还没用新流程重跑；换房间、换光照后，MVS 的参数和地面、人影阶段的阈值都还要再检验。</li>
+  <li><b>MVS 阶段在 015 和 018 上验证过</b>。capture4 还没用新流程重跑；换房间、换光照后，MVS 的参数和地面、人影阶段的阈值都还要再检验。</li>
+  <li><b>天花板约束只在 018 上训练验证过</b>。015 上只检查了掩码（贴着天花板的点覆盖 86%，误收 0.11%），没有重训。约束假设天花板是一整块水平面：斜顶、跌级吊顶、横梁都不适用；MVS 没重建出来的细长吊杆、电线可能被当成天花板。跳过 mvs 时只能用 SfM 稀疏点判断遮挡，掩码上满是方块状空洞，范围也小（016 上 50 m²，覆盖 39%），偏保守，也没用它训练过。</li>
+  <li><b>旧运行目录会重训</b>。015、016 的运行目录里没有 ceiling 阶段的结果，对它们再跑一键流程时会先补跑 ceiling，再从 train 起重做后面的所有阶段（约 1 小时）。只想看结果时不要对旧目录跑流程。</li>
   <li><b>资源</b>。新流程比旧流程多约 2 小时，融合时内存峰值约 15 GB。</li>
   <li><b>没拍到的地方仍是推测</b>。桌子底下深处、人身后被挡住的地方，模型只能猜。要改善，需要把相机放到离地 20 到 40 cm 补拍。</li>
   <li><b>其他</b>：碰撞盒精度 6 cm，线缆和椅轮等小物体可能没有碰撞；USD 还没在 Isaac Sim 里实际运行过；尺度只用一处桌高验收过。</li>
