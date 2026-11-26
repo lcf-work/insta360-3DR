@@ -1,4 +1,4 @@
-# 3DR
+# insta360-3DR
 
 用一份 Insta360 X5 原始 `.insv` 重建室内场景，输出 3D Gaussian Splatting（3DGS）、三角网格，以及可供仿真使用的碰撞体和场景文件。
 

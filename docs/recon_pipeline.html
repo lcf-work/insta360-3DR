@@ -297,7 +297,7 @@ footer { margin-top: 72px; color: var(--muted); font-size: 13px; border-top: 1px
 <p class="meta">用时在 RTX 4080 SUPER（16 GB）、31 GB 内存的工作站上测得。mvs 和 train 是 015 的实测，其余是 capture4 的实测。MVS 的用时和训练视角数成正比，大约每 1000 个视角 45 分钟。</p>
 
 <h2 id="run">怎么运行</h2>
-<p>所有命令都在项目根目录 <code>/home/robot/workspace/3DR</code> 下执行。MVS 需要带 CUDA 的 pycolmap，它和项目环境里的 CPU 版同名冲突，所以单独放在 <code>.venv-mvs</code>，第一次使用前装一次：</p>
+<p>所有命令都在项目根目录下执行。MVS 需要带 CUDA 的 pycolmap，它和项目环境里的 CPU 版同名冲突，所以单独放在 <code>.venv-mvs</code>，第一次使用前装一次：</p>
 <pre><code><span class="c"># 一次性：MVS 用的 Python 环境</span>
 uv venv .venv-mvs --python 3.11
 uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
