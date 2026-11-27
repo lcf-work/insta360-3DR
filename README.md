@@ -1,8 +1,14 @@
 # insta360-3DR
 
-用一份 Insta360 X5 原始 `.insv` 重建室内场景，输出 3D Gaussian Splatting（3DGS）、三角网格，以及可供仿真使用的碰撞体和场景文件。
+**一段 360° 视频，把真实房间变成可以漫游的 3D 场景。**
 
-输入文件需包含双鱼眼视频流及原始相机标定、IMU 和曝光元数据。解析器基于 X5 固件 v1.7.43 的文件格式开发。其他机型或录制模式需另行验证。拍摄时移动相机以提供视差，并采集有重叠的视角和清晰可见的地面。
+<p align="center">
+  <img src="docs/assets/handheld-insta360-x5.jpg" width="24%" alt="手持 Insta360 X5 在室内拍摄的示意图">
+  <img src="docs/src/recon_pipeline/fig/mesh_triptych_015.jpg" width="72%" alt="实验室重建结果，依次为 3DGS 渲染、三角网格和叠加碰撞体的网格">
+</p>
+<p align="center"><sub>左侧是拍摄示意图侧是项目实际输出，依次为 3DGS 渲染、三角网格和叠加了碰撞体的网格。</sub></p>
+
+拿着 Insta360 X5 在房间里走一圈，把拍下的原始 `.insv` 视频交给项目。一条命令就能生成 **3DGS（3D Gaussian Splatting）场景**，你可以换个角度看看桌面，也可以把视线降到桌底。同时还会导出带真实尺度的**三角网格和碰撞体**，让虚拟机器人在 MuJoCo 或 Isaac Sim 里能碰到地面、墙和家具。
 
 ## 安装
 
