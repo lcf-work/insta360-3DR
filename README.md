@@ -12,7 +12,7 @@
 
 ## 安装
 
-在仓库根目录执行。已跑通的环境是 Ubuntu 22.04、Python 3.11 和 RTX 4080 SUPER（16 GB 显存）。MVS 和训练需要 NVIDIA GPU，运行目录和 MVS 临时文件需要预留数十 GB 空间，长视频需要更多空间。
+在仓库根目录执行。已跑通的环境是 Ubuntu 22.04、Python 3.11 和 RTX 4080 SUPER（16 GB 显存）。MVS 和训练需要 NVIDIA GPU，运行目录和 MVS 临时文件需要预留数十 GB 空间，长视频需要更多空间。8k 30fps，3分钟左右的视频，重建一个10m*10m的房间，整个流程大概4-5小时左右。
 
 准备 `uv`、NVIDIA 驱动、CUDA Toolkit、C++ 编译器和 Ninja。主环境固定使用 PyTorch 的 CUDA 12.8 构建，建议配套安装 CUDA 12.8 Toolkit。首次运行 3DGS 时，`gsplat` 会用 `nvcc` 编译 CUDA 扩展。若机器上有多套 Toolkit，将 `CUDA_HOME` 和 `PATH` 指向要使用的版本，例如：
 

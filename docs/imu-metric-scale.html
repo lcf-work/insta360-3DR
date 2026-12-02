@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <title>视觉轨迹怎么换算成米？ · insta360-3DR</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f3ed;
+      --ink: #202a30;
+      --muted: #4f5d61;
+      --rule: #d8d8ce;
+      --accent: #174e44;
+      --panel: #152327;
+      --panel-ink: #f0f4f0;
+      --panel-muted: #b2c3c3;
+      --panel-rule: #3c5053;
+      --imu: #81dfc9;
+      --visual: #ffad85;
+      --sans: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--sans); }
+    h1, h2, h3, p, figure { margin: 0; }
+    a { color: inherit; text-underline-offset: .22em; }
+    button, input { font: inherit; }
+    :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+
+    .wrap { width: min(1120px, calc(100% - 64px)); margin: 0 auto; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .35rem 1.2rem;
+      padding-block: .9rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    .wordmark { font: 700 .94rem/1.4 var(--mono); letter-spacing: -.03em; }
+    .topbar nav { display: flex; gap: 1.35rem; color: var(--muted); font-size: .875rem; }
+    .topbar a { text-decoration: none; }
+    .topbar a:hover { text-decoration: underline; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr);
+      align-items: center;
+      gap: 2.5rem;
+      padding: 2.6rem 0 2.35rem;
+    }
+    h1 { font-size: clamp(2.3rem, 4.35vw, 3.5rem); line-height: 1.16; letter-spacing: -.065em; text-wrap: balance; }
+    h1 span { white-space: nowrap; }
+    h1 .metric-term { color: var(--accent); }
+    .hero p { max-width: 37em; margin-top: .85rem; color: var(--muted); }
+    .conversion {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: .6rem;
+      align-items: start;
+      padding: 1.05rem 0;
+      border-block: 1px solid var(--rule);
+      text-align: center;
+    }
+    .conversion strong { display: block; font-size: .97rem; white-space: nowrap; }
+    .conversion small { display: block; margin-top: .25rem; color: var(--muted); font-size: .75rem; }
+    .conversion b { font-family: var(--mono); color: var(--accent); }
+
+    .lab {
+      --muted: var(--panel-muted);
+      --rule: var(--panel-rule);
+      color-scheme: dark;
+      padding: clamp(1.2rem, 3vw, 2rem);
+      border-radius: 1.1rem;
+      background: var(--panel);
+      color: var(--panel-ink);
+    }
+    .lab-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-bottom: 1.1rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    h2 { font-size: clamp(1.4rem, 2.5vw, 1.85rem); line-height: 1.3; letter-spacing: -.045em; }
+    .modes { display: flex; flex-wrap: wrap; padding: .2rem; border: 1px solid var(--rule); border-radius: .65rem; }
+    .modes button {
+      padding: .42rem .8rem;
+      background: transparent;
+      color: var(--muted);
+      border: 0;
+      border-radius: .45rem;
+      font-size: .85rem;
+      cursor: pointer;
+    }
+    .modes button:hover { color: var(--panel-ink); }
+    .modes button[aria-pressed="true"] { background: #dcefe7; color: #142c28; font-weight: 650; }
+    .lab-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .43fr); }
+    .plot { min-width: 0; padding-top: 1.15rem; padding-right: clamp(1rem, 3vw, 2rem); }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .34rem 1.35rem;
+      padding: 0;
+      margin: 0 0 .6rem;
+      font-size: .85rem;
+      list-style: none;
+    }
+    .legend li { display: flex; align-items: center; gap: .5rem; }
+    .sample { width: 1.4rem; border-top: 3px solid var(--imu); }
+    .sample.visual { border-top: 3px dashed var(--visual); }
+    canvas { display: block; width: 100%; height: 250px; }
+
+    .controls {
+      min-width: 0;
+      padding: 1.1rem 0 0 clamp(1rem, 3vw, 2rem);
+      border-left: 1px solid var(--rule);
+    }
+    .scale-label { font-size: .95rem; font-weight: 650; }
+    .scale-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem .7rem; }
+    .scale-value { color: var(--visual); font: 650 clamp(2.15rem, 4vw, 3rem)/1.12 var(--mono); }
+    .unit, .range-ends { color: var(--muted); font-size: .8rem; }
+    .range { display: block; width: 100%; min-height: 32px; margin: .35rem 0 0; accent-color: var(--visual); cursor: pointer; }
+    .range-ends { display: flex; justify-content: space-between; font-family: var(--mono); }
+    .distances { margin: .95rem 0 0; padding-top: .65rem; border-top: 1px solid var(--rule); }
+    .distances div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .1rem .8rem; padding-block: .18rem; }
+    .distances dt { color: var(--muted); font-size: .87rem; }
+    .distances dd { margin: 0; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .feedback {
+      margin-top: .75rem;
+      padding: .05rem 0 .05rem .75rem;
+      border-left: 2px solid var(--visual);
+      color: var(--panel-muted);
+      font-size: .875rem;
+      min-height: 3em;
+    }
+    .feedback[data-state="match"] { border-color: var(--imu); color: var(--imu); }
+    .feedback[data-state="unobservable"] { border-color: var(--muted); }
+    .plot-note { margin-top: .85rem; color: var(--muted); font-size: .82rem; }
+
+    .method { padding: 2.15rem 0 2.5rem; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; margin-top: 1rem; }
+    .step { padding-top: .75rem; border-top: 1px solid var(--rule); }
+    .step h3 { margin-bottom: .35rem; font-size: 1.05rem; }
+    .step p, .method-note { color: var(--muted); font-size: .9rem; }
+    .method-note { margin-top: 1.05rem; }
+    .code-links { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-top: .75rem; color: var(--accent); font: .82rem/1.5 var(--mono); }
+
+    @media (max-width: 780px) {
+      .wrap { width: calc(100% - 40px); }
+      .hero { grid-template-columns: 1fr; gap: 1rem; padding: 1.8rem 0 1.5rem; }
+      .conversion { max-width: 31rem; }
+      .lab-body { grid-template-columns: 1fr; }
+      .plot { padding-right: 0; }
+      .controls { margin-top: .85rem; padding: .9rem 0 0; border: 0; border-top: 1px solid var(--rule); }
+      .steps { gap: .9rem; }
+    }
+    @media (max-width: 520px) {
+      .wrap { width: calc(100% - 30px); }
+      .conversion { gap: .3rem; }
+      .conversion strong { font-size: .85rem; }
+      .topbar nav { gap: .85rem; }
+      .steps { grid-template-columns: 1fr; }
+      canvas { height: 205px; }
+    }
+    @media (pointer: coarse) {
+      .modes button, .range { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <span class="wordmark">insta360-3DR</span>
+      <nav aria-label="本页导航">
+        <a href="#experiment">交互演示</a>
+        <a href="#method">项目流程</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <div>
+          <h1 id="title"><span>视觉轨迹怎么</span><wbr><span class="metric-term">换算成米</span>？</h1>
+          <p>视频恢复相机轨迹，IMU 测出带物理单位的加速度。用同一条时间轴时，轨迹放大几倍，算出来的加速度也放大几倍。有加减速时，可以用这个关系求尺度。</p>
+        </div>
+        <div class="conversion" role="img" aria-label="视觉位移乘以尺度因子等于实际位移">
+          <div><strong>视觉位移</strong><small>模型单位</small></div>
+          <b aria-hidden="true">×</b>
+          <div><strong>尺度因子</strong><small>米 / 模型单位</small></div>
+          <b aria-hidden="true">=</b>
+          <div><strong>实际位移</strong><small>米</small></div>
+        </div>
+      </section>
+
+      <section id="experiment" class="lab" aria-labelledby="experiment-title">
+        <header class="lab-header">
+          <h2 id="experiment-title">试着让两条加速度曲线重合</h2>
+          <div class="modes" role="group" aria-label="相机运动方式">
+            <button type="button" data-motion="changing" aria-pressed="true">加速再减速</button>
+            <button type="button" data-motion="steady" aria-pressed="false">全程匀速</button>
+          </div>
+        </header>
+
+        <div class="lab-body">
+          <figure class="plot">
+            <ul class="legend" aria-label="图例">
+              <li><span class="sample" aria-hidden="true"></span>IMU 运动加速度</li>
+              <li><span class="sample visual" aria-hidden="true"></span>视觉加速度 × 尺度</li>
+            </ul>
+            <canvas id="acceleration-plot" role="img" aria-label="两条加速度曲线随时间的变化" aria-describedby="plot-note"></canvas>
+          </figure>
+
+          <div class="controls">
+            <label class="scale-label" for="scale">尺度因子</label>
+            <div class="scale-line">
+              <output id="scale-value" class="scale-value" for="scale" aria-live="off">0.75</output>
+              <span class="unit">米 / 模型单位</span>
+            </div>
+            <input id="scale" class="range" type="range" min="0.20" max="1.00" step="0.01" value="0.75">
+            <div class="range-ends" aria-hidden="true"><span>0.20</span><span>1.00</span></div>
+
+            <dl class="distances">
+              <div><dt>视觉位移</dt><dd id="visual-distance">4.00 单位</dd></div>
+              <div><dt>按当前尺度换算</dt><dd id="metric-distance">3.00 m</dd></div>
+            </dl>
+            <p id="feedback" class="feedback" role="status">拖动滑块，让换算后的视觉加速度和 IMU 曲线重合。</p>
+          </div>
+        </div>
+
+        <p id="plot-note" class="plot-note">图中使用一维模拟数据，IMU 曲线已补偿重力和零偏。两条曲线的单位都是 m/s²。</p>
+        <noscript><p class="plot-note">启用 JavaScript 后可拖动滑块并切换运动方式。</p></noscript>
+      </section>
+
+      <section id="method" class="method" aria-labelledby="method-title">
+        <h2 id="method-title">项目里怎么求尺度</h2>
+        <div class="steps">
+          <article class="step">
+            <h3>读取带单位的 IMU 数据</h3>
+            <p>按量程把原始计数换成加速度计的 m/s² 和陀螺仪的 rad/s。相机静止时，加速度计读数的大小也约为 9.81 m/s²。线速度 m/s 由后续求解估计。</p>
+          </article>
+          <article class="step">
+            <h3>对齐时间和坐标</h3>
+            <p>用陀螺仪记录的转动匹配视频恢复的转动，估出时间偏移和 IMU 相对相机的方向，再把加速度计读数转到共同的坐标系。</p>
+          </article>
+          <article class="step">
+            <h3>用运动约束求出米制尺度</h3>
+            <p>在相邻关键帧之间积分 IMU，用速度变化和位移约束同时估计尺度、各帧的速度、重力和加速度计零偏。最后统一缩放相机轨迹和三维点，把重力对齐到 −Z。</p>
+          </article>
+        </div>
+        <p class="method-note">双镜头间距用 3.2 cm 作为 SfM 初值。最终应用到模型的缩放系数由 IMU 与视觉轨迹的对齐求出。</p>
+        <nav class="code-links" aria-label="对应源码">
+          <a href="../recon/insv.py">recon/insv.py</a>
+          <a href="../recon/imu_align.py">recon/imu_align.py</a>
+          <a href="../recon/sfm.py">recon/sfm.py</a>
+        </nav>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const phaseDuration = 1;
+    const motions = {
+      changing: {
+        initialVisualSpeed: 0,
+        visualAcceleration: [2, 0, -2],
+        imuAcceleration: [1, 0, -1],
+        phases: ["加速", "匀速", "减速"],
+      },
+      steady: {
+        initialVisualSpeed: 4 / 3,
+        visualAcceleration: [0, 0, 0],
+        imuAcceleration: [0, 0, 0],
+        phases: ["全程匀速"],
+      },
+    };
+
+    const plot = document.getElementById("acceleration-plot");
+    const ctx = plot.getContext("2d");
+    const slider = document.getElementById("scale");
+    const scaleValue = document.getElementById("scale-value");
+    const visualDistance = document.getElementById("visual-distance");
+    const metricDistance = document.getElementById("metric-distance");
+    const feedback = document.getElementById("feedback");
+    const modeButtons = document.querySelectorAll("[data-motion]");
+    const plotStyle = getComputedStyle(plot);
+    const colors = {
+      imu: plotStyle.getPropertyValue("--imu").trim(),
+      visual: plotStyle.getPropertyValue("--visual").trim(),
+      labels: plotStyle.getPropertyValue("--muted").trim(),
+      grid: plotStyle.getPropertyValue("--rule").trim(),
+    };
+    let selectedMotion = "changing";
+
+    function displacement(motion) {
+      let position = 0;
+      let speed = motion.initialVisualSpeed;
+      for (const acceleration of motion.visualAcceleration) {
+        position += speed * phaseDuration + 0.5 * acceleration * phaseDuration ** 2;
+        speed += acceleration * phaseDuration;
+      }
+      return position;
+    }
+
+    function drawPlot(motion, scaledAcceleration) {
+      const { width, height } = plot.getBoundingClientRect();
+      if (width === 0 || height === 0) return;
+
+      const density = window.devicePixelRatio || 1;
+      plot.width = Math.round(width * density);
+      plot.height = Math.round(height * density);
+      ctx.setTransform(plot.width / width, 0, 0, plot.height / height, 0, 0);
+      const left = 33;
+      const right = width - 23;
+      const top = 35;
+      const bottom = height - 31;
+      const totalDuration = phaseDuration * motion.imuAcceleration.length;
+      const x = time => left + time / totalDuration * (right - left);
+      const y = acceleration => top + (2.2 - acceleration) / 4.4 * (bottom - top);
+
+      ctx.font = `12px ${plotStyle.getPropertyValue("--sans")}`;
+      ctx.fillStyle = colors.labels;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillText("m/s²", 0, 12);
+
+      const phaseWidth = totalDuration / motion.phases.length;
+      ctx.textAlign = "center";
+      for (const [index, label] of motion.phases.entries()) {
+        ctx.fillText(label, x((index + 0.5) * phaseWidth), 12);
+      }
+
+      ctx.strokeStyle = colors.grid;
+      for (const tick of [-2, -1, 0, 1, 2]) {
+        const tickY = y(tick);
+        ctx.lineWidth = tick === 0 ? 1.5 : 0.75;
+        ctx.beginPath();
+        ctx.moveTo(left, tickY);
+        ctx.lineTo(right, tickY);
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.fillText(String(tick).replace("-", "−"), left - 8, tickY);
+      }
+      ctx.lineWidth = 0.75;
+      for (let index = 0; index <= motion.imuAcceleration.length; index++) {
+        const time = index * phaseDuration;
+        const tickX = x(time);
+        ctx.beginPath();
+        ctx.moveTo(tickX, top);
+        ctx.lineTo(tickX, bottom);
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillText(`${time} s`, tickX, height - 12);
+      }
+
+      function drawSteps(values, color, dash, lineWidth) {
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = "round";
+        ctx.setLineDash(dash);
+        ctx.moveTo(left, y(values[0]));
+        for (const [index, value] of values.entries()) {
+          ctx.lineTo(x(index * phaseDuration), y(value));
+          ctx.lineTo(x((index + 1) * phaseDuration), y(value));
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      drawSteps(motion.imuAcceleration, colors.imu, [], 4);
+      drawSteps(scaledAcceleration, colors.visual, [7, 5], 2.5);
+    }
+
+    function update() {
+      const motion = motions[selectedMotion];
+      const scale = Number(slider.value);
+      const scaledAcceleration = motion.visualAcceleration.map(value => value * scale);
+      const distance = displacement(motion);
+      scaleValue.value = scale.toFixed(2);
+      slider.setAttribute("aria-valuetext", `${scaleValue.value} 米每模型单位`);
+      visualDistance.textContent = `${distance.toFixed(2)} 单位`;
+      metricDistance.textContent = `${(distance * scale).toFixed(2)} m`;
+
+      const matches = scaledAcceleration.every((value, index) => Math.abs(value - motion.imuAcceleration[index]) < 1e-8);
+      const state = selectedMotion === "steady" ? "unobservable" : matches ? "match" : "adjust";
+      const states = {
+        adjust: "两条曲线还有偏差。拖动滑块，试着让它们重合。",
+        match: `两条曲线重合。演示中，1 个模型单位对应 ${scaleValue.value} 米。`,
+        unobservable: "任意尺度的曲线都重合。换算的距离会变，匀速运动的加速度始终为零。",
+      };
+      if (feedback.dataset.state !== state) {
+        feedback.dataset.state = state;
+        feedback.textContent = states[state];
+      }
+
+      const samples = values => values.map(value => value.toFixed(2)).join("、");
+      plot.setAttribute("aria-label", `第 0、1、2 秒起的加速度。IMU 为 ${samples(motion.imuAcceleration)}，换算后为 ${samples(scaledAcceleration)}，单位均为米每二次方秒。`);
+      drawPlot(motion, scaledAcceleration);
+    }
+
+    for (const button of modeButtons) {
+      button.addEventListener("click", () => {
+        selectedMotion = button.dataset.motion;
+        for (const option of modeButtons) {
+          option.setAttribute("aria-pressed", String(option === button));
+        }
+        update();
+      });
+    }
+    slider.addEventListener("input", update);
+    new ResizeObserver(update).observe(plot);
+    update();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>insta360-3DR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="一段 Insta360 X5 的 360° 视频，经一条命令变成可漫游的 3DGS 场景、米制三角网格和 MuJoCo / Isaac Sim 碰撞场景。">
+<meta property="og:title" content="insta360-3DR">
+<meta property="og:description" content="一段 360° 视频，把真实房间变成可漫游、可仿真的 3D 场景。">
+<meta property="og:image" content="assets/page/img/viewer_poster.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root {
+  /* Layout: paper-style project page. Prose sits in one 720px column, figures widen to 1040px and the
+     teaser viewport to 1180px. Cool drawing-paper neutrals carried over from the project's technical
+     report; cyan marks ours / new, warm marks the failure modes (floor haze, sagging ceiling). */
+  --bg: #f2f5f6;
+  --surface: #ffffff;
+  --sunken: #e5ebee;
+  --ink: #14212a;
+  --muted: #55646e;
+  --line: #d2dbdf;
+  --accent: #0a7186;
+  --accent-soft: #daeef2;
+  --warm: #a4521c;
+  --warm-soft: #f6e6da;
+  --viewport: #0b1115;
+  --viewport-ink: #d9e4e9;
+  --viewport-muted: #8fa1ab;
+  --s-full: #0089a8;
+  --s-half: #6a4ce2;
+  --s-simple: #e3702a;
+  --bar: #b6c2c8;
+  --code-bg: #15212a;
+  --code-ink: #d8e4ea;
+  --code-dim: #7f97a5;
+  --code-ok: #5fd3a0;
+  --font-body: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-head: "Space Grotesk", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1317; --surface: #141e24; --sunken: #1a262d; --ink: #e0e8ec; --muted: #94a4ae; --line: #28353d;
+    --accent: #52c4d8; --accent-soft: #10333c; --warm: #e39461; --warm-soft: #3a2619;
+    --viewport: #070b0e; --viewport-ink: #d9e4e9; --viewport-muted: #8fa1ab;
+    --s-full: #16a0bb; --s-half: #8f7bf0; --s-simple: #df7434; --bar: #4a5a63;
+    --code-bg: #0a1014; --code-ink: #d3e0e7; --code-dim: #7f97a5; --code-ok: #5fd3a0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1317; --surface: #141e24; --sunken: #1a262d; --ink: #e0e8ec; --muted: #94a4ae; --line: #28353d;
+  --accent: #52c4d8; --accent-soft: #10333c; --warm: #e39461; --warm-soft: #3a2619;
+  --viewport: #070b0e; --viewport-ink: #d9e4e9; --viewport-muted: #8fa1ab;
+  --s-full: #16a0bb; --s-half: #8f7bf0; --s-simple: #df7434; --bar: #4a5a63;
+  --code-bg: #0a1014; --code-ink: #d3e0e7; --code-dim: #7f97a5; --code-ok: #5fd3a0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.8 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-text-size-adjust: 100%;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+img { max-width: 100%; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+strong, b { font-weight: 600; }
+code { font-family: var(--font-mono); font-size: .86em; background: var(--sunken); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+.col { max-width: 720px; margin-inline: auto; }
+.wide { max-width: 1040px; margin-inline: auto; }
+.full { max-width: 1180px; margin-inline: auto; }
+
+/* sticky section bar */
+.bar-nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px))); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar-nav .full { display: flex; align-items: center; gap: 20px; height: 52px; }
+.bar-nav .brand { font: 700 15px/1 var(--font-head); color: var(--ink); text-decoration: none; letter-spacing: -.01em; white-space: nowrap; }
+.bar-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.bar-nav ul::-webkit-scrollbar { display: none; }
+.bar-nav li a { display: block; padding: 6px 10px; border-radius: 6px; font-size: 14px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.bar-nav li a:hover { color: var(--ink); background: var(--sunken); }
+
+/* title block */
+.hero { text-align: center; padding-block: 56px 28px; }
+.hero .kicker { font: 600 12.5px/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px; }
+.hero h1 { font: 700 clamp(44px, 8vw, 80px)/1 var(--font-head); letter-spacing: -.035em; margin: 0; }
+.hero h1 .dim { color: var(--muted); font-weight: 500; }
+.hero .subtitle { font: 500 clamp(19px, 2.6vw, 25px)/1.45 var(--font-head); margin: 18px auto 0; max-width: 30em; text-wrap: balance; }
+.hero .byline { margin: 18px 0 0; color: var(--muted); font-size: 15px; }
+.hero .byline a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font: 500 14.5px/1 var(--font-body); text-decoration: none; border: 0; cursor: pointer; }
+.btn:hover { background: var(--accent); color: var(--surface); }
+.btn svg { width: 16px; height: 16px; flex: none; }
+
+/* teaser viewport */
+.viewer { position: relative; background: var(--viewport) center / cover no-repeat; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; max-height: 76vh; width: 100%; color: var(--viewport-ink); user-select: none; -webkit-user-select: none; }
+.viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity .5s; }
+.viewer canvas.ready { opacity: 1; }
+.viewer canvas:active { cursor: grabbing; }
+.viewer .ov { position: absolute; font: 500 12px/1.4 var(--font-body); color: var(--viewport-muted); pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); max-width: calc(100% - 32px); }
+.viewer .ov-tl { top: 14px; left: 16px; }
+.viewer .ov-tl b { display: block; color: var(--viewport-ink); font: 600 13px/1.4 var(--font-head); letter-spacing: .02em; }
+.viewer .ov-bl { left: 16px; bottom: 14px; display: grid; gap: 6px; }
+.viewer .ov-br { right: 16px; bottom: 14px; text-align: right; }
+.viewer .ramp { display: inline-block; width: 74px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #e3702a, #3cc8e0); vertical-align: middle; margin: 0 6px; }
+.viewer .gridkey { display: inline-block; width: 14px; height: 14px; border: 1px solid rgba(160, 200, 215, .5); vertical-align: middle; margin-right: 6px; background-image: linear-gradient(rgba(160,200,215,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(160,200,215,.5) 1px, transparent 1px); background-size: 7px 7px; }
+.viewer .status { position: absolute; inset: 0; display: grid; place-items: center; font: 500 14px/1.5 var(--font-body); color: var(--viewport-ink); text-align: center; padding: 20px; background: rgba(7, 11, 14, .35); pointer-events: none; }
+.viewer .status[hidden] { display: none !important; }
+.viewer .wheel-tip { position: absolute; top: 14px; right: 16px; font: 500 12px/1.4 var(--font-body); color: var(--viewport-muted); pointer-events: none; transition: opacity .3s; }
+@media (max-width: 720px) { .viewer { aspect-ratio: 4 / 3.4; } .viewer .ov-br, .viewer .wheel-tip { display: none; } }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.controls label { display: inline-flex; align-items: center; gap: 8px; }
+.controls input[type="range"] { width: 150px; accent-color: var(--accent); }
+.controls output { font: 500 13px/1 var(--font-mono); color: var(--ink); min-width: 4.2em; }
+.controls .spacer { flex: 1; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 8px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 500 13.5px/1 var(--font-body); padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(10, 30, 40, .12); }
+.seg button:hover { color: var(--ink); }
+.ghost { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13.5px/1 var(--font-body); padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.ghost:hover { border-color: var(--accent); }
+
+/* sections */
+section { padding-block: 40px 8px; }
+h2 { font: 600 30px/1.25 var(--font-head); letter-spacing: -.015em; margin: 0 0 18px; text-wrap: balance; }
+h3 { font: 600 20px/1.35 var(--font-head); margin: 44px 0 10px; text-wrap: balance; display: flex; align-items: baseline; gap: 10px; }
+h3 .badge { flex: none; }
+p { margin: 0 0 14px; }
+.lead { font-size: 18px; line-height: 1.75; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; line-height: 1.65; }
+ul.plain { margin: 0 0 14px; padding-left: 1.2em; }
+ul.plain li { margin: 4px 0; }
+.badge { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); font: 600 13px/1 var(--font-head); }
+
+/* key numbers */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 30px; }
+.stat { background: var(--surface); padding: 16px 18px 18px; }
+.stat .v { font: 600 30px/1.1 var(--font-head); letter-spacing: -.01em; }
+.stat .v small { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.stat .was { display: block; margin-top: 4px; font: 500 12.5px/1.4 var(--font-mono); color: var(--warm); }
+.stat .was.ctx { color: var(--muted); }
+.stat p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* figures */
+figure { margin: 26px 0 30px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 8px; }
+figcaption { color: var(--muted); font-size: 14px; line-height: 1.65; margin-top: 10px; }
+figcaption b { color: var(--ink); }
+.io { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 3fr); align-items: center; gap: 12px; }
+.io .arrow { color: var(--muted); display: grid; place-items: center; }
+.io .lbls { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font: 500 12.5px/1.3 var(--font-head); color: var(--muted); margin-top: 8px; }
+.io .tag { display: block; text-align: center; font: 500 12.5px/1.3 var(--font-head); color: var(--muted); margin-top: 8px; }
+@media (max-width: 640px) { .io { grid-template-columns: minmax(0, 1fr); } .io .arrow { transform: rotate(90deg); height: 28px; } }
+.diagram { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.diagram svg { display: block; width: 100%; height: auto; min-width: 860px; }
+.diagram.sm svg { min-width: 620px; }
+.labels { display: grid; gap: 8px; margin-top: 8px; font: 500 12.5px/1.3 var(--font-head); color: var(--muted); text-align: center; }
+.labels.c5 { grid-template-columns: repeat(5, 1fr); }
+.labels.c3 { grid-template-columns: repeat(3, 1fr); }
+
+/* svg tokens */
+.dg-lane { fill: var(--sunken); }
+.dg-box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+.dg-box.hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+.dg-box.note { fill: none; stroke: var(--muted); stroke-dasharray: 3 4; }
+.dg-head { fill: var(--muted); font: 600 12px var(--font-head); letter-spacing: .08em; }
+.dg-t { fill: var(--ink); font: 500 13px var(--font-body); }
+.dg-s { fill: var(--muted); font: 400 11.5px var(--font-body); }
+.dg-c { fill: var(--muted); font: 400 11px var(--font-mono); }
+.dg-l { fill: var(--muted); font: 400 11px var(--font-body); }
+.dg-v { writing-mode: vertical-rl; }
+.dg-line { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+.dg-arrow { fill: var(--muted); }
+.dg-bd circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.4; }
+.dg-bd text { fill: var(--accent); font: 600 11px var(--font-head); text-anchor: middle; }
+.dg-ink { fill: var(--ink); }
+.dg-inkline { stroke: var(--ink); stroke-width: 2.4; fill: none; }
+.dg-ground { fill: var(--sunken); }
+.dg-haze { fill: var(--warm); opacity: .2; }
+.dg-warm { stroke: var(--warm); stroke-width: 3.2; fill: none; stroke-linecap: round; }
+.dg-ray { stroke: var(--muted); stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+.dg-acc { fill: var(--accent); }
+.dg-accline { stroke: var(--accent); stroke-width: 1.6; fill: none; }
+
+/* two-up layouts */
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 720px) { .two { grid-template-columns: minmax(0, 1fr); } }
+
+/* comparison slider */
+.cmp { position: relative; overflow: hidden; border-radius: 8px; background: var(--sunken); touch-action: pan-y; cursor: ew-resize; --x: 50%; user-select: none; -webkit-user-select: none; }
+.cmp img { display: block; width: 100%; height: auto; pointer-events: none; }
+.cmp img.b { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 0 var(--x)); }
+.cmp .divider { position: absolute; top: 0; bottom: 0; left: var(--x); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18); pointer-events: none; }
+.cmp .knob { position: absolute; top: 50%; left: var(--x); width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .3); display: grid; place-items: center; pointer-events: none; color: #14212a; }
+.cmp .knob svg { width: 20px; height: 20px; }
+.cmp .tag { position: absolute; top: 10px; padding: 4px 9px; border-radius: 6px; font: 600 12px/1.3 var(--font-body); background: rgba(10, 18, 22, .66); color: #fff; pointer-events: none; max-width: 45%; }
+.cmp .tag.l { left: 10px; }
+.cmp .tag.r { right: 10px; background: rgba(10, 113, 134, .92); }
+.cmp input[type="range"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.cmp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; font-size: 13.5px; color: var(--muted); }
+
+.thumbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.thumbs button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: none; cursor: pointer; display: grid; text-align: left; }
+.thumbs button img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.thumbs button span { font: 500 12px/1.3 var(--font-body); color: var(--muted); padding: 6px 2px 2px; }
+.thumbs button[aria-pressed="true"] { border-color: var(--accent); }
+.thumbs button[aria-pressed="true"] span { color: var(--ink); }
+@media (max-width: 560px) { .thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* tables */
+.table-wrap { overflow-x: auto; margin: 18px 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.5; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font: 600 12.5px/1.4 var(--font-head); color: var(--muted); letter-spacing: .03em; background: var(--sunken); }
+tbody tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.ours td { background: var(--accent-soft); }
+tr.ours td:first-child { font-weight: 600; }
+tr.ext td { color: var(--muted); }
+.hz { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hz i { display: block; width: 120px; height: 8px; border-radius: 0 4px 4px 0; background: var(--sunken); position: relative; }
+.hz i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--v) / 22 * 100%); border-radius: 0 4px 4px 0; background: var(--bar); }
+tr.ours .hz i::after { background: var(--accent); }
+.hz span { min-width: 4.2em; text-align: right; }
+.best { font-weight: 600; color: var(--ink); }
+
+/* takeaways */
+.findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.finding { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14.5px; line-height: 1.65; }
+.finding b { display: block; font: 600 15px/1.4 var(--font-head); margin-bottom: 4px; }
+@media (max-width: 640px) { .findings { grid-template-columns: minmax(0, 1fr); } }
+
+/* dot plot */
+.chart { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 8px; margin: 18px 0 10px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13.5px; color: var(--ink); margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.c-full { fill: var(--s-full); } .c-half { fill: var(--s-half); } .c-simple { fill: var(--s-simple); }
+.bg-full { background: var(--s-full); } .bg-half { background: var(--s-half); } .bg-simple { background: var(--s-simple); }
+.ch-grid { stroke: var(--line); stroke-width: 1; }
+.ch-range { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+.ch-tick { fill: var(--muted); font: 400 11.5px var(--font-body); font-variant-numeric: tabular-nums; }
+.ch-row { fill: var(--ink); font: 500 13px var(--font-body); }
+.ch-sub { fill: var(--muted); font: 400 11.5px var(--font-body); }
+.ch-val { fill: var(--muted); font: 500 11.5px var(--font-mono); }
+.ch-dot { stroke: var(--surface); stroke-width: 2; cursor: pointer; }
+.ch-dot:focus { outline: none; stroke: var(--ink); }
+.ch-hit { fill: transparent; cursor: pointer; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font: 500 12.5px/1.45 var(--font-body); padding: 7px 10px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 2; }
+details.data { margin: 6px 0 18px; font-size: 14px; }
+details.data summary { cursor: pointer; color: var(--muted); }
+
+/* terminal + code */
+pre { margin: 16px 0 18px; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font: 13px/1.7 var(--font-mono); }
+pre code { background: none; padding: 0; font-size: inherit; color: inherit; overflow-wrap: normal; }
+pre .c { color: var(--code-dim); }
+pre.report { font-size: 12.5px; }
+pre .ok { color: var(--code-ok); }
+.copy-wrap { position: relative; }
+.copy-wrap .ghost { position: absolute; top: 10px; right: 10px; font-size: 12.5px; padding: 6px 10px; background: rgba(255, 255, 255, .08); color: var(--code-ink); border-color: rgba(255, 255, 255, .18); }
+
+.limits li { margin: 8px 0; }
+footer { margin-top: 56px; padding-block: 18px 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+
+<nav class="bar-nav" aria-label="页面导航">
+  <div class="full">
+    <a class="brand" href="#top">insta360-3DR</a>
+    <ul>
+      <li><a href="#demo">演示</a></li>
+      <li><a href="#abstract">摘要</a></li>
+      <li><a href="#method">方法</a></li>
+      <li><a href="#results">结果</a></li>
+      <li><a href="#analysis">分析</a></li>
+      <li><a href="#usage">使用</a></li>
+      <li><a href="#cite">引用</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <p class="kicker">室内重建 · 3D Gaussian Splatting · 机器人仿真</p>
+  <h1>insta360<span class="dim">-</span>3DR</h1>
+  <p class="subtitle">一段 360° 视频，把真实房间变成可漫游、可仿真的 3D 场景</p>
+  <p class="byline"><a href="https://lcf-work.github.io/">Chaofan Lv</a> · Beihang University · 2026 年 11 月</p>
+  <div class="links">
+    <a class="btn" href="https://github.com/lcf-work/insta360-3DR"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"/></svg>代码</a>
+    <a class="btn" href="recon_pipeline.html"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3 M5.5 8h5 M5.5 11h5"/></svg>技术报告</a>
+    <a class="btn" href="thesis_material.html"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5A1.5 1.5 0 0 1 8 4.5v9A1.5 1.5 0 0 0 6.5 12H2zM14 3H9.5A1.5 1.5 0 0 0 8 4.5v9A1.5 1.5 0 0 1 9.5 12H14z"/></svg>实现说明</a>
+    <a class="btn" href="#cite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9.5h3v4h-3zM2.5 9.5C2.5 6 3.5 4 6 3M9.5 9.5h3v4h-3zM9.5 9.5c0-3.5 1-5.5 3.5-6.5"/></svg>BibTeX</a>
+  </div>
+</header>
+
+<!-- teaser: the real lab as a point cloud you can turn -->
+<div class="full" id="demo">
+  <div class="viewer" id="viewer" style="background-image:url('assets/page/img/viewer_poster.jpg')">
+    <canvas tabindex="0" aria-label="capture5 实验室的三维点云。拖动旋转，滚轮或双指缩放，右键或按住 Shift 拖动平移，方向键也可以旋转。"></canvas>
+    <div class="ov ov-tl"><b>capture5 · 实验室</b><span id="v-count">MVS 稠密点 · 5 cm 体素</span></div>
+    <div class="wheel-tip" id="v-wheel">点一下画面后可用滚轮缩放</div>
+    <div class="ov ov-bl">
+      <span><i class="gridkey"></i>地面网格 1 m</span>
+      <span id="v-trajkey">相机离地 0.66 m<i class="ramp"></i>2.15 m</span>
+    </div>
+    <div class="ov ov-br">拖动旋转 · 右键或 Shift 拖动平移<br>双击回到初始视角</div>
+    <div class="status" id="v-status">正在加载点云…</div>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="点云来源">
+      <button type="button" id="v-mvs" aria-pressed="true">MVS 稠密点</button>
+      <button type="button" id="v-sfm" aria-pressed="false">SfM 稀疏点</button>
+    </div>
+    <label for="v-cut">剖切高度 <input type="range" id="v-cut" min="0.3" max="3.0" step="0.05" value="2.3"><output id="v-cut-out" for="v-cut">2.30 m</output></label>
+    <label for="v-traj"><input type="checkbox" id="v-traj" checked> 相机轨迹</label>
+    <span class="spacer"></span>
+    <button type="button" class="ghost" id="v-reset">重置视角</button>
+  </div>
+  <p class="col small muted" style="margin-top:14px">capture5 拍的实验室，约 11 m × 8 m，层高 2.94 m。这是 MVS 融合出的 2876 万个点，按 5 cm 体素平均、去掉少于 6 个点的零散体素后放进浏览器，坐标单位是米，地面在 z = 0，竖直方向来自 IMU 测得的重力。彩色曲线是相机走过的 545 个关键帧，橙色贴近桌面高度，青色在头顶高度。切到 SfM 稀疏点能看到，白色地面和墙面上几乎没有特征点。</p>
+</div>
+
+<div class="col">
+  <p class="lead" style="margin-top:26px">手持 Insta360 X5 在房间里走一圈，把原始 <code>.insv</code> 文件交给一条命令。4 到 5 小时后得到三样东西：可以从任意角度查看的 3DGS 场景，以米为单位的三角网格，以及 MuJoCo 和 Isaac Sim 能直接加载的碰撞场景。整个流程在一台 16 GB 显卡的工作站上离线运行，唯一的手工输入是一份描述手和自拍杆位置的多边形。</p>
+</div>
+
+<div class="wide">
+  <div class="stats">
+    <div class="stat"><div class="v">27.99<small>dB</small></div><span class="was">旧流程 27.52</span><p>留出视角 PSNR，capture3 的 320 个视角</p></div>
+    <div class="stat"><div class="v">4.6<small>cm</small></div><span class="was">旧流程 21.8</span><p>离地 30 cm 看地面时，视线停在地面上方的高度</p></div>
+    <div class="stat"><div class="v">0.2<small>cm</small></div><span class="was">不加约束 39.6</span><p>留出视角里，渲染出的天花板比真实平面低多少</p></div>
+    <div class="stat"><div class="v">0<small>/ 300</small></div><span class="was ctx">capture3 与 capture5 都是 0</span><p>MuJoCo 落球测试里穿过地面或家具的小球</p></div>
+  </div>
+</div>
+
+<section id="abstract" class="col">
+  <h2>摘要</h2>
+  <p>用 360° 相机拍室内很省事，走一圈就覆盖了所有方向。要把这段视频变成机器人能用的仿真场景，还有几件事要解决。消费级相机的视频没有真实尺度。3DGS 只对训练视角负责，白色地面和吊顶缺少纹理，换个角度就会看到悬在地面上的雾和往下垂的天花板。渲染用的高斯也不能直接拿来做碰撞。</p>
+  <p>insta360-3DR 从原始 <code>.insv</code> 文件出发，分 15 个阶段自动完成重建。它用出厂标定把双鱼眼切成 10 个针孔视角，作为刚性相机组求解位姿，再用视频里自带的 IMU 恢复米制尺度和重力方向。3DGS 从 MVS 稠密点云开始训练，用 MCMC 做致密化，并对地面和天花板加平面深度项和自由空间项。训练好的模型渲染成深度，融合成网格，再体素化成碰撞盒，导出 MuJoCo 和 USD 场景。最后一步自动跑落球测试，生成验收报告。</p>
+  <p>我们在同一间实验室的三次采集上做了验证。最好的一次留出视角 PSNR 为 27.99 dB。离地 30 cm 的低视角雾层从 21.8 cm 降到 4.6 cm，天花板偏差从 39.6 cm 降到 0.2 cm，300 次落球没有一次穿模。</p>
+</section>
+
+<div class="wide">
+  <figure>
+    <div class="io">
+      <div><img src="assets/page/img/capture.jpg" alt="示意图：一只手握着装在短自拍杆上的 Insta360 X5，背景是实验室" loading="lazy"><span class="tag">输入：手持拍摄（示意图）</span></div>
+      <div class="arrow" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h20M17 7l7 7-7 7"/></svg></div>
+      <div><img src="assets/page/img/mesh_triptych_015.jpg" alt="同一视角的三联图：3DGS 渲染、带贴图的三角网格、叠加青色碰撞盒的网格" loading="lazy"><div class="lbls"><span>3DGS 渲染</span><span>贴图网格</span><span>碰撞盒</span></div></div>
+    </div>
+    <figcaption>左边是拍摄方式的示意图。右边是 capture3 的实际输出，依次为 3DGS 渲染、带贴图的三角网格、叠加了 6 cm 碰撞盒的网格。</figcaption>
+  </figure>
+</div>
+
+<section id="method">
+  <div class="col">
+    <h2>方法</h2>
+    <p>一个 <code>.insv</code> 文件里有两路鱼眼视频、约 1000 Hz 的 IMU 和出厂镜头标定。流程把重建拆成 15 个阶段，每个阶段把结果写进运行目录，下一阶段从文件读取，中断后用同一条命令就能续跑。图中带圆圈编号的框对应下面展开的五个设计。</p>
+  </div>
+  <figure class="wide">
+    <div class="diagram">
+      <svg viewBox="0 0 1100 400" role="img" aria-label="流程图：.insv 里的视频和 IMU 分别进入针孔切图与 IMU 对齐，得到米制位姿和平面；先验 3DGS、MVS 和平面一起生成人物、地面、天花板遮罩与初始点，训练最终 3DGS，再导出网格、碰撞盒和验收报告">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
+        <rect class="dg-lane" x="0" y="0" width="150" height="400" rx="12"/>
+        <rect class="dg-lane" x="190" y="0" width="260" height="400" rx="12"/>
+        <rect class="dg-lane" x="490" y="0" width="300" height="400" rx="12"/>
+        <rect class="dg-lane" x="820" y="0" width="280" height="400" rx="12"/>
+        <text class="dg-head" x="14" y="28">输入</text>
+        <text class="dg-head" x="204" y="28">位姿与尺度</text>
+        <text class="dg-head" x="504" y="28">3DGS 训练数据</text>
+        <text class="dg-head" x="834" y="28">训练与导出</text>
+
+        <!-- inputs -->
+        <rect class="dg-box" x="12" y="48" width="126" height="112" rx="8"/>
+        <text class="dg-t" x="24" y="72">.insv 文件</text>
+        <line x1="24" y1="84" x2="126" y2="84" stroke="var(--line)"/>
+        <text class="dg-s" x="24" y="101">鱼眼视频 · 标定</text>
+        <text class="dg-s" x="24" y="129">IMU 1000 Hz</text>
+        <rect class="dg-box note" x="12" y="300" width="126" height="62" rx="8"/>
+        <text class="dg-s" x="24" y="324">手和杆的多边形</text>
+        <text class="dg-s" x="24" y="345">唯一的手工输入</text>
+        <path class="dg-line" d="M138 97 H166 V74 H202" marker-end="url(#ah)"/>
+        <path class="dg-line" d="M138 125 H176 V234 H202" marker-end="url(#ah)"/>
+
+        <!-- pose and scale -->
+        <rect class="dg-box" x="204" y="48" width="232" height="52" rx="8"/>
+        <text class="dg-t" x="216" y="70">关键帧 → 10 个针孔视角</text><text class="dg-c" x="216" y="89">extract · masks</text>
+        <rect class="dg-box" x="204" y="128" width="232" height="52" rx="8"/>
+        <text class="dg-t" x="216" y="150">刚性相机组 SfM</text><text class="dg-c" x="216" y="169">sfm · rig</text>
+        <rect class="dg-box" x="204" y="208" width="232" height="52" rx="8"/>
+        <text class="dg-t" x="216" y="230">IMU 对齐：米制尺度与重力</text><text class="dg-c" x="216" y="249">imu</text>
+        <rect class="dg-box" x="204" y="288" width="232" height="52" rx="8"/>
+        <text class="dg-t" x="216" y="310">地面 / 桌面 / 天花板平面</text><text class="dg-c" x="216" y="329">planes</text>
+        <path class="dg-line" d="M320 100 V126" marker-end="url(#ah)"/><text class="dg-l" x="328" y="118">针孔图 + 遮罩</text>
+        <path class="dg-line" d="M320 180 V206" marker-end="url(#ah)"/><text class="dg-l" x="328" y="198">无尺度位姿</text>
+        <path class="dg-line" d="M320 260 V286" marker-end="url(#ah)"/><text class="dg-l" x="328" y="278">米制点云</text>
+        <g class="dg-bd"><circle cx="424" cy="60" r="9"/><text x="424" y="64">1</text></g>
+        <g class="dg-bd"><circle cx="424" cy="220" r="9"/><text x="424" y="224">1</text></g>
+
+        <!-- B -> C -->
+        <path class="dg-line" d="M436 234 H470 V74 H502" marker-end="url(#ah)"/>
+        <text class="dg-l dg-v" x="460" y="112">米制位姿</text>
+        <path class="dg-line" d="M436 314 H480 V210 H502" marker-end="url(#ah)"/>
+        <path class="dg-line" d="M480 314 V346 H502" marker-end="url(#ah)"/>
+        <text class="dg-l dg-v" x="470" y="262">平面</text>
+
+        <!-- training data -->
+        <rect class="dg-box" x="504" y="48" width="272" height="52" rx="8"/>
+        <text class="dg-t" x="516" y="70">先验 3DGS</text><text class="dg-c" x="516" y="89">prior</text>
+        <rect class="dg-box" x="504" y="116" width="272" height="52" rx="8"/>
+        <text class="dg-t" x="516" y="138">人物遮罩：三维投票</text><text class="dg-c" x="516" y="157">people</text>
+        <rect class="dg-box" x="504" y="184" width="272" height="52" rx="8"/>
+        <text class="dg-t" x="516" y="206">地面像素：平面视差</text><text class="dg-c" x="516" y="225">floor</text>
+        <rect class="dg-box" x="504" y="252" width="272" height="52" rx="8"/>
+        <text class="dg-t" x="516" y="274">MVS 稠密点云</text><text class="dg-c" x="516" y="293">mvs</text>
+        <rect class="dg-box" x="504" y="320" width="272" height="52" rx="8"/>
+        <text class="dg-t" x="516" y="342">天花板像素：几何可见性</text><text class="dg-c" x="516" y="361">ceiling</text>
+        <path class="dg-line" d="M690 100 V114" marker-end="url(#ah)"/><text class="dg-l" x="698" y="111">渲染深度</text>
+        <path class="dg-line" d="M690 304 V318" marker-end="url(#ah)"/><text class="dg-l" x="698" y="315">遮挡体素</text>
+        <g class="dg-bd"><circle cx="764" cy="128" r="9"/><text x="764" y="132">4</text></g>
+        <g class="dg-bd"><circle cx="764" cy="196" r="9"/><text x="764" y="200">3</text></g>
+        <g class="dg-bd"><circle cx="764" cy="264" r="9"/><text x="764" y="268">2</text></g>
+        <g class="dg-bd"><circle cx="764" cy="332" r="9"/><text x="764" y="336">3</text></g>
+
+        <!-- C -> D -->
+        <path class="dg-line" d="M776 142 H800 M776 210 H800 M776 278 H800 M776 346 H800 M800 346 V83 H832" marker-end="url(#ah)"/>
+        <text class="dg-l dg-v" x="808" y="150">遮罩 · 初始点</text>
+
+        <!-- train and export -->
+        <rect class="dg-box hot" x="834" y="48" width="252" height="70" rx="8"/>
+        <text class="dg-t" x="846" y="71" style="font-weight:600">最终 3DGS</text>
+        <text class="dg-s" x="846" y="90">MCMC · 地面与天花板约束</text>
+        <text class="dg-c" x="846" y="108">train</text>
+        <g class="dg-bd"><circle cx="1052" cy="60" r="9"/><text x="1052" y="64">2</text></g>
+        <g class="dg-bd"><circle cx="1074" cy="60" r="9"/><text x="1074" y="64">3</text></g>
+        <rect class="dg-box" x="834" y="150" width="252" height="52" rx="8"/>
+        <text class="dg-t" x="846" y="172">TSDF 网格 · 1.5 cm</text><text class="dg-c" x="846" y="191">mesh</text>
+        <rect class="dg-box" x="834" y="226" width="252" height="52" rx="8"/>
+        <text class="dg-t" x="846" y="248">碰撞盒 · MJCF / USD</text><text class="dg-c" x="846" y="267">sim</text>
+        <rect class="dg-box" x="834" y="302" width="252" height="52" rx="8"/>
+        <text class="dg-t" x="846" y="324">验收报告 · 13 项检查</text><text class="dg-c" x="846" y="343">report</text>
+        <g class="dg-bd"><circle cx="1074" cy="162" r="9"/><text x="1074" y="166">5</text></g>
+        <g class="dg-bd"><circle cx="1074" cy="238" r="9"/><text x="1074" y="242">5</text></g>
+        <path class="dg-line" d="M950 118 V148" marker-end="url(#ah)"/><text class="dg-l" x="958" y="138">渲染深度</text>
+        <path class="dg-line" d="M950 202 V224" marker-end="url(#ah)"/><text class="dg-l" x="958" y="217">6 cm 体素</text>
+        <path class="dg-line" d="M950 278 V300" marker-end="url(#ah)"/><text class="dg-l" x="958" y="293">落球测试</text>
+        <text class="dg-c" x="846" y="384">gs/lab.ply · mesh/lab.xml · lab.usd</text>
+      </svg>
+    </div>
+    <figcaption>视频和 IMU 从两条路进入流程：图像负责几何和外观，IMU 负责米制尺度和重力方向。先验 3DGS 只用来判断人物和地面，最终模型从 MVS 稠密点云重新初始化。<b>青色框</b>是最终训练，圆圈编号对应下文各节。</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3><span class="badge">1</span>鱼眼切成针孔图，IMU 给出米</h3>
+    <p>我们不用相机自带的拼接全景，因为拼接缝的位置随画面内容变化，会破坏多视角几何。关键帧按陀螺仪预测的旋转模糊挑选，默认每 0.4 s 选一张足够清晰的帧。每个鱼眼用文件里的出厂标定重投影成 5 张 90°、1600 × 1600 的针孔图，两枚镜头共 10 个虚拟相机。它们的相对位置固定，SfM 把它们当作一个刚性相机组求解，再单独修正两枚镜头之间的外参。</p>
+  </div>
+  <figure class="wide">
+    <img src="assets/page/img/five_views.jpg" alt="同一时刻一枚镜头切出的五张针孔图：朝上、朝左、朝前、朝右、朝下，深色区域是遮罩" loading="lazy">
+    <div class="labels c5"><span>上</span><span>左</span><span>前</span><span>右</span><span>下</span></div>
+    <figcaption>同一时刻一枚镜头的 5 张针孔图（capture4）。深色区域是遮罩，包括鱼眼有效圈以外的像素、手和自拍杆，以及拍摄者。</figcaption>
+  </figure>
+  <div class="col">
+    <p>SfM 解出的轨迹没有尺度，也不知道哪边朝上。IMU 补上这两项：先把陀螺仪积分的旋转和视觉旋转对齐，求出安装方向、时间偏移和零偏；再把加速度在相邻关键帧之间预积分，对照视觉轨迹解出尺度、重力和各帧速度。capture5 上，不加约束解出的重力是 9.79 m/s²，视频前后两半各自求出的尺度相差 0.5%。整个流程没有用卷尺，卷尺只用来验收：桌面实测 75.0 cm，三次采集的模型给出 74.6 到 75.4 cm。</p>
+
+    <h3><span class="badge">2</span>从稠密点云起步，用 MCMC 致密化</h3>
+    <p>3DGS 训练要从一批点开始。SfM 的点集中在角点和花纹上，素色地面和白墙上几乎没有。优化器只能凭「训练图看起来对」把高斯长出来，而训练视角都在离地一两米处斜着往下看，一层悬在地面上方十几厘米的半透明高斯和真正贴地的高斯，从这些角度看几乎一样。</p>
+    <p>所以位姿确定后，我们用 COLMAP PatchMatch 给每张训练图求深度，只保留至少 3 个视角在深度（1% 以内）和法向（10° 以内）上一致的点。capture3 得到 1879 万个点，按 15 mm 体素抽成 450 万个初始高斯，训练上限 600 万。致密化用 MCMC，并改成只更新当前画面里可见的高斯，原因见<a href="#mcmc">分析</a>。</p>
+  </div>
+  <figure class="col" style="max-width:640px">
+    <div class="cmp-group" data-group="points">
+      <div class="cmp-bar">
+        <span>左侧</span>
+        <div class="seg" role="group" aria-label="左侧图像">
+          <button type="button" aria-pressed="true" data-src="assets/page/img/points_sfm.jpg" data-tag="SfM 稀疏点 · 49 万">SfM 稀疏点</button>
+          <button type="button" aria-pressed="false" data-src="assets/page/img/points_photo.jpg" data-tag="实拍">实拍</button>
+        </div>
+        <span>右侧：MVS 稠密点</span>
+      </div>
+      <div>
+        <div class="cmp">
+          <img class="a" src="assets/page/img/points_sfm.jpg" alt="SfM 稀疏点云：只有零散的点" width="560" height="403">
+          <img class="b" src="assets/page/img/points_mvs.jpg" alt="MVS 稠密点云：几乎和照片一样完整" width="560" height="403">
+          <span class="tag l">SfM 稀疏点 · 49 万</span><span class="tag r">MVS 稠密点 · 1879 万</span>
+          <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+          <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+        </div>
+      </div>
+    </div>
+    <figcaption>从同一个相机看两种点云（capture3）。SfM 的点集中在纸箱边缘和花纹上，地面几乎是空的；MVS 的点覆盖了所有看得到的表面。拖动分隔线对比。</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3><span class="badge">3</span>地面和天花板：两个平面约束</h3>
+    <p>只用颜色损失时，地面色的高斯贴在地上还是悬在上方，从训练视角看几乎没有区别。capture4 上，看向地面的训练视线俯角中位数是 45°，低于 10° 的只有 0.1%。把相机降到离地 30 cm 后，视线贴着地面穿过这层高斯，看到的就是一片白雾。白色吊顶的情况一样：所有视角都在它下方 1 m 左右，capture5 上不加约束时，渲染出的天花板比真实平面低了约 40 cm。</p>
+  </div>
+  <figure class="wide">
+    <div class="diagram sm">
+      <svg viewBox="0 0 860 336" role="img" aria-label="雾层成因与平面约束示意：高处训练视线斜穿雾层只经过一小段，离地 30 cm 的新视线贴地穿过整层雾；深度项把渲染深度拉到视线与平面的交点，自由空间项压低平面上方高斯的不透明度">
+        <rect class="dg-ground" x="30" y="262" width="660" height="30"/>
+        <line class="dg-inkline" x1="30" y1="262" x2="690" y2="262"/>
+        <line class="dg-inkline" x1="30" y1="40" x2="690" y2="40"/>
+        <text class="dg-c" x="40" y="283">地面 z = 0</text>
+        <text class="dg-c" x="40" y="30">天花板 z = 2.94 m</text>
+        <rect class="dg-haze" x="30" y="236" width="660" height="26"/>
+        <path class="dg-haze" d="M360 40 C 420 86, 600 86, 680 40 Z"/>
+        <text class="dg-s" x="520" y="100" text-anchor="middle">下垂的天花板</text>
+        <text class="dg-s" x="40" y="228">雾层：悬在地面上方的高斯</text>
+
+        <!-- training camera, high -->
+        <line class="dg-ray" x1="150" y1="112" x2="300" y2="262"/>
+        <line class="dg-warm" x1="274" y1="236" x2="300" y2="262"/>
+        <line class="dg-ray" x1="150" y1="112" x2="222" y2="40"/>
+        <circle cx="150" cy="112" r="7" class="dg-ink"/>
+        <text class="dg-t" x="136" y="110" text-anchor="end">训练视角</text>
+        <text class="dg-s" x="136" y="127" text-anchor="end">离地约 2 m</text>
+        <circle cx="300" cy="262" r="5" class="dg-acc"/>
+        <circle cx="222" cy="40" r="5" class="dg-acc"/>
+        <text class="dg-s" x="234" y="170">俯角约 45°</text>
+        <text class="dg-s" x="234" y="186">只短暂穿过雾层</text>
+
+        <!-- low camera -->
+        <line class="dg-warm" x1="408" y1="241" x2="690" y2="255"/>
+        <circle cx="400" cy="240" r="7" class="dg-ink"/>
+        <text class="dg-t" x="400" y="196" text-anchor="middle">新视角</text>
+        <text class="dg-s" x="400" y="213" text-anchor="middle">离地 30 cm，贴地穿过整层雾</text>
+
+        <!-- loss annotations -->
+        <path class="dg-accline" d="M300 262 V312 H700"/>
+        <text class="dg-t" x="708" y="316" style="fill:var(--accent)">深度项</text>
+        <text class="dg-s" x="708" y="332">渲染深度 → 交点</text>
+        <path class="dg-accline" d="M700 236 h8 v26 h-8"/>
+        <text class="dg-t" x="716" y="240" style="fill:var(--accent)">自由空间项</text>
+        <text class="dg-s" x="716" y="256">平面上方 4 cm 外的</text>
+        <text class="dg-s" x="716" y="271">高斯不透明度 → 0</text>
+        <path class="dg-accline" d="M700 40 h8 v34 h-8"/>
+        <text class="dg-t" x="716" y="54" style="fill:var(--accent)">自由空间项</text>
+        <text class="dg-s" x="716" y="70">方向朝下，权重相同</text>
+        <path class="dg-accline" d="M222 40 V14 H700"/>
+        <text class="dg-t" x="708" y="18" style="fill:var(--accent)">深度项</text>
+      </svg>
+    </div>
+    <figcaption>颜色损失只看训练视角。高处的训练视线斜着穿过雾层，只经过很短一段（橙色）；离地 30 cm 的新视线几乎平行于地面，要穿过整层雾。平面约束直接作用在看到地面或天花板的像素上，雾层在训练中就长不出来。图未按比例绘制。</figcaption>
+  </figure>
+  <div class="col">
+    <p>planes 阶段先在稀疏点的高度直方图里拟合出地面、桌面和天花板。训练从第 500 步起，对看到地面或天花板的像素加两项损失，权重各 0.1：</p>
+    <ul class="plain">
+      <li><b>深度项</b>：渲染深度拉向视线与平面交点的深度。</li>
+      <li><b>自由空间项</b>：只渲染离平面超过 4 cm、位于房间一侧的高斯，把它们在这些像素上的累计不透明度压向 0。</li>
+    </ul>
+    <p>难点在于判断哪些像素看到了平面。地面有木纹，用地面平面诱导的单应把邻近关键帧变换过来，贴地的纹理会对齐，桌脚这类高出地面的物体会因视差错开，再用局部 NCC 判断对齐与否。吊顶没有纹理，ceiling 阶段改用几何判断：视线与天花板平面的交点要落在吊顶范围内，途中也不能被 MVS 点云里的窗帘、柜顶或吊灯挡住。遮挡用 5 cm 体素估计，每格至少 10 个点才算。</p>
+
+    <h3><span class="badge">4</span>在三维里补全人物遮罩</h3>
+    <p>Mask R-CNN 逐帧检测人，但坐着的同事只要在少数几帧里漏检，就会被学进模型。people 阶段先训练一个先验 3DGS，用它的渲染深度判断每个高斯在哪些画面里可见，再让这些高斯在所有视角里投票，判断自己属于人还是背景。至少 200 个高斯、票数中位数不少于 15 的簇算作人，投回每张图补进遮罩。离相机 2 m 以内的高斯不能投「人」票，这样拍摄者本人不会被当作场景里的人。</p>
+  </div>
+  <figure class="col" style="max-width:640px">
+    <div>
+      <div class="cmp">
+        <img class="a" src="assets/page/img/people_det.jpg" alt="只用逐帧检测遮罩训练的模型：工位上还留着一个模糊的人影" width="594" height="378" loading="lazy">
+        <img class="b" src="assets/page/img/people_ours.jpg" alt="补全遮罩后训练的模型：人影消失，只剩模糊色块" width="594" height="378" loading="lazy">
+        <span class="tag l">只用逐帧检测</span><span class="tag r">三维投票补全</span>
+        <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+        <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+      </div>
+      <figcaption>capture4 拍摄时有同事坐在工位上。补全遮罩后，人影从模型里消失；椅背在整段视频里一直被人挡着，所以只剩模糊色块。</figcaption>
+    </div>
+  </figure>
+
+  <div class="col">
+    <h3><span class="badge">5</span>从高斯到碰撞体，再到验收报告</h3>
+    <p>高斯不能直接用于物理仿真。mesh 阶段从所有清晰视角渲染深度，去掉不透明度低、靠近深度跳变、或得不到至少两个邻近视角支持的像素，融合进 1.5 cm 的 TSDF 体素，提取三角网格。sim 阶段把地面放到 z = 0，主墙对齐 X/Y 轴，网格表面按 6 cm 体素化，再贪心合并成轴对齐盒，连同带贴图的显示网格一起导出 MJCF 和 USD。capture5 的碰撞场景由 14,600 个盒子组成。</p>
+    <p>最后的 report 阶段把各阶段的关键数字汇总成检查清单，每项给出 ok 或 warn。其中落球测试在 MuJoCo 里放下 300 个半径 5 cm 的小球，记录穿过地面、穿过家具和飞出房间的次数。下面是 capture5 的原始输出：</p>
+  </div>
+  <div class="wide">
+<pre class="report"><code>run runs/lab_018: <span class="ok">OK</span>
+  [<span class="ok">ok</span>  ] keyframes sharp: 407/545 keyframes under 3 px blur
+  [<span class="ok">ok</span>  ] sfm registration: 545/545 frames registered
+  [<span class="ok">ok</span>  ] sfm reprojection: 1.12 px mean
+  [<span class="ok">ok</span>  ] lens rig: lens 1 rotated 0.15 deg from nominal
+  [<span class="ok">ok</span>  ] imu scale: halves agree to 0.5%, free gravity 9.79 m/s^2
+  [<span class="ok">ok</span>  ] room height: floor to ceiling 2.94 m
+  [<span class="ok">ok</span>  ] floor masks: 58% of floor points covered, 1.7% of points above the floor wrongly included
+  [<span class="ok">ok</span>  ] ceiling masks: 84 m2 of ceiling, 77% of ceiling points covered, 0.2% of points below the ceiling wrongly included
+  [<span class="ok">ok</span>  ] mvs points: 28.8 M dense points from 3541/3560 depth maps
+  [<span class="ok">ok</span>  ] final vs prior PSNR: held-out PSNR 25.89 (prior 24.54)
+  [<span class="ok">ok</span>  ] low-view floor: from 30 cm, rays to floor points stop 3.2 cm above the floor (median), prior 15.8 cm
+  [<span class="ok">ok</span>  ] held-out ceiling: on ceiling pixels of 60 held-out views the surface is 0.2 cm below the ceiling (median), prior 46.5 cm
+  [<span class="ok">ok</span>  ] collision drop test: 300 balls: 0 through floor, 0 through surfaces, 0 left the room</code></pre>
+  </div>
+</section>
+
+<section id="results">
+  <div class="col">
+    <h2>结果</h2>
+    <p>三次采集都在同一间实验室。<b>capture3</b> 用于主要的对比实验；<b>capture4</b> 拍摄时有同事在场；<b>capture5</b> 在白天拍摄，时长 189 s，545 个关键帧，用于天花板约束和拍摄路线实验。</p>
+    <h3>新视角</h3>
+    <p>下面的视角都是留出帧：每 8 个关键帧留出 1 个，既不参与训练，也不参与 MVS。拖动分隔线对比实拍和渲染。渲染是原始输出，没有按视角校正颜色。</p>
+  </div>
+  <div class="wide">
+    <div class="cmp" id="nvs">
+      <img class="a" src="assets/page/img/nvs1_gt.jpg" alt="实拍照片" width="1200" height="900">
+      <img class="b" src="assets/page/img/nvs1_ours.jpg" alt="3DGS 渲染" width="1200" height="900">
+      <span class="tag l">实拍</span><span class="tag r">3DGS 渲染</span>
+      <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+      <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+    </div>
+    <div class="thumbs" role="group" aria-label="选择视角">
+      <button type="button" aria-pressed="true" data-a="assets/page/img/nvs1_gt.jpg" data-b="assets/page/img/nvs1_ours.jpg"><img src="assets/page/img/nvs1_ours.jpg" alt="" loading="lazy"><span>capture5 · 整间实验室</span></button>
+      <button type="button" aria-pressed="false" data-a="assets/page/img/nvs2_gt.jpg" data-b="assets/page/img/nvs2_ours.jpg"><img src="assets/page/img/nvs2_ours.jpg" alt="" loading="lazy"><span>capture5 · 靠窗工位</span></button>
+      <button type="button" aria-pressed="false" data-a="assets/page/img/nvs0_gt.jpg" data-b="assets/page/img/nvs0_ours.jpg"><img src="assets/page/img/nvs0_ours.jpg" alt="" loading="lazy"><span>capture3 · 俯视工作区</span></button>
+      <button type="button" aria-pressed="false" data-a="assets/page/img/nvs3_gt.jpg" data-b="assets/page/img/nvs3_ours.jpg"><img src="assets/page/img/nvs3_ours.jpg" alt="" loading="lazy"><span>capture3 · 工位区</span></button>
+      <button type="button" aria-pressed="false" data-a="assets/page/img/nvs4_gt.jpg" data-b="assets/page/img/nvs4_ours.jpg"><img src="assets/page/img/nvs4_ours.jpg" alt="" loading="lazy"><span>capture3 · 储物柜</span></button>
+    </div>
+  </div>
+
+  <div class="col">
+    <h3>离地 30 cm 的低视角</h3>
+    <p>把虚拟相机放到离地 30 cm，看向 1 到 3 m 外的地面。这些位置没有任何训练图，也就没有实拍可比，只能比较不同方法。free gaussian 是一个在线 3DGS 服务，我们上传了同一段视频，它使用的输入视角和我们相同。</p>
+  </div>
+  <figure class="wide cmp-group" data-group="low">
+    <div class="cmp-bar">
+      <span>左侧</span>
+      <div class="seg" role="group" aria-label="左侧方法">
+        <button type="button" aria-pressed="true" data-src="assets/page/img/low1_old.jpg assets/page/img/low2_old.jpg" data-tag="旧流程">旧流程</button>
+        <button type="button" aria-pressed="false" data-src="assets/page/img/low1_flooronly.jpg assets/page/img/low2_flooronly.jpg" data-tag="只加地面约束">只加地面约束</button>
+        <button type="button" aria-pressed="false" data-src="assets/page/img/low1_fg.jpg assets/page/img/low2_fg.jpg" data-tag="free gaussian">free gaussian</button>
+      </div>
+      <span>右侧：新流程</span>
+    </div>
+    <div class="two">
+      <div class="cmp">
+        <img class="a" src="assets/page/img/low1_old.jpg" alt="左侧方法的低视角渲染" width="480" height="480" loading="lazy">
+        <img class="b" src="assets/page/img/low1_ours.jpg" alt="新流程的低视角渲染：能看清桌子和远处房间" width="480" height="480" loading="lazy">
+        <span class="tag l">旧流程</span><span class="tag r">新流程</span>
+        <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+        <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+      </div>
+      <div class="cmp">
+        <img class="a" src="assets/page/img/low2_old.jpg" alt="左侧方法的低视角渲染" width="480" height="480" loading="lazy">
+        <img class="b" src="assets/page/img/low2_ours.jpg" alt="新流程的低视角渲染：能看清椅子和窗帘" width="480" height="480" loading="lazy">
+        <span class="tag l">旧流程</span><span class="tag r">新流程</span>
+        <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+        <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+      </div>
+    </div>
+    <figcaption class="col">capture3 的两个低视角。旧流程是一片白雾；另外三种都去掉了雾，能看清桌椅和远处的房间。新流程在桌子侧面这类竖直面上的彩色碎斑比 free gaussian 多，见<a href="#limits">局限</a>。</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3>天花板</h3>
+    <p>capture5 的两个留出视角，取画面上部。不加约束时，第一个视角里窗帘顶部被一团压低的「天花板」压弯，第二个视角里墙顶交线、远处的筒灯和风口都没了。</p>
+  </div>
+  <div class="wide cmp-group" data-group="ceil">
+    <div class="cmp-bar">
+      <span>左侧</span>
+      <div class="seg" role="group" aria-label="左侧图像">
+        <button type="button" aria-pressed="true" data-src="assets/page/img/ceil1_noceil.jpg assets/page/img/ceil2_noceil.jpg" data-tag="不加天花板约束">不加约束</button>
+        <button type="button" aria-pressed="false" data-src="assets/page/img/ceil1_gt.jpg assets/page/img/ceil2_gt.jpg" data-tag="实拍">实拍</button>
+      </div>
+      <span>右侧：加天花板约束</span>
+    </div>
+    <div class="two">
+      <div class="cmp">
+        <img class="a" src="assets/page/img/ceil1_noceil.jpg" alt="不加天花板约束的渲染：窗帘顶部被压弯" width="1200" height="900" loading="lazy">
+        <img class="b" src="assets/page/img/ceil1_ours.jpg" alt="加天花板约束的渲染：窗帘和天花板与照片一致" width="1200" height="900" loading="lazy">
+        <span class="tag l">不加天花板约束</span><span class="tag r">加天花板约束</span>
+        <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+        <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+      </div>
+      <div class="cmp">
+        <img class="a" src="assets/page/img/ceil2_noceil.jpg" alt="不加天花板约束的渲染：墙顶交线和筒灯消失" width="1200" height="900" loading="lazy">
+        <img class="b" src="assets/page/img/ceil2_ours.jpg" alt="加天花板约束的渲染：墙顶交线和筒灯清晰" width="1200" height="900" loading="lazy">
+        <span class="tag l">不加天花板约束</span><span class="tag r">加天花板约束</span>
+        <span class="divider"></span><span class="knob" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 2 10l5 5M13 5l5 5-5 5"/></svg></span>
+        <input type="range" min="0" max="100" value="50" aria-label="对比位置">
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>capture5，60 个留出视角</th><th class="n">不加天花板约束</th><th class="n">加天花板约束</th></tr></thead>
+        <tbody>
+          <tr><td>PSNR (dB)</td><td class="n">25.59</td><td class="n best">25.89</td></tr>
+          <tr><td>天花板像素的渲染表面低于平面（中位数）</td><td class="n">39.6 cm</td><td class="n best">0.2 cm</td></tr>
+          <tr><td>低视角雾层高度</td><td class="n">3.2 cm</td><td class="n">3.2 cm</td></tr>
+          <tr><td>通过多视角一致性检查的网格深度像素</td><td class="n">63%</td><td class="n best">84%</td></tr>
+          <tr><td>碰撞盒数量</td><td class="n">15,915</td><td class="n">14,600</td></tr>
+          <tr><td>训练用时</td><td class="n">49 分</td><td class="n">62 分</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">天花板偏差量在留出视角的天花板遮罩上，和训练时约束的是同一类像素，所以它只说明约束在没见过的视角上同样成立。独立的证据是 PSNR 提高 0.3 dB，以及上面的对比图。</p>
+
+    <h3>消融实验</h3>
+    <p>在 capture3 上逐项打开各个改动，在 320 个留出视角上打分。雾层高度的测法：把相机放到离地 30 cm，看向约 400 个 1 到 3 m 外的地面点，取视线碰到渲染表面时离地高度的中位数，越接近 0 越好。</p>
+  </div>
+  <div class="wide">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>capture3 · 设置</th><th class="n">PSNR (dB)</th><th class="n">SSIM</th><th>低视角雾层高度</th></tr></thead>
+        <tbody>
+          <tr><td>旧流程：SfM 稀疏点起步，上限 350 万</td><td class="n">27.52</td><td class="n">0.864</td><td><span class="hz"><i style="--v:21.8"></i><span>21.8 cm</span></span></td></tr>
+          <tr><td>只把高斯上限提到 500 万</td><td class="n">27.52</td><td class="n">0.864</td><td><span class="hz"><i style="--v:20.7"></i><span>20.7 cm</span></span></td></tr>
+          <tr><td>只加地面约束</td><td class="n">27.49</td><td class="n">0.863</td><td><span class="hz"><i style="--v:5.9"></i><span>5.9 cm</span></span></td></tr>
+          <tr><td>只换成 MVS 稠密起点</td><td class="n">27.75</td><td class="n">0.867</td><td><span class="hz"><i style="--v:15.7"></i><span>15.7 cm</span></span></td></tr>
+          <tr><td>MVS 稠密起点 + 地面约束</td><td class="n">27.74</td><td class="n">0.867</td><td><span class="hz"><i style="--v:4.5"></i><span>4.5 cm</span></span></td></tr>
+          <tr><td>再加 MVS 深度监督</td><td class="n">27.10</td><td class="n">0.861</td><td><span class="hz"><i style="--v:4.8"></i><span>4.8 cm</span></span></td></tr>
+          <tr><td>默认致密化，只更新可见高斯</td><td class="n">27.67</td><td class="n">0.864</td><td><span class="hz"><i style="--v:4.5"></i><span>4.5 cm</span></span></td></tr>
+          <tr class="ours"><td>MVS 稠密起点 + 地面约束 + MCMC（新流程）</td><td class="n">27.99</td><td class="n">0.868</td><td><span class="hz"><i style="--v:4.6"></i><span>4.6 cm</span></span></td></tr>
+          <tr class="ext"><td>free gaussian（在线服务）</td><td class="n">24.41</td><td class="n">0.812</td><td><span class="hz"><i style="--v:6.1"></i><span>6.1 cm</span></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted col" style="margin-bottom:0">同一设置换随机种子，PSNR 波动约 ±0.12 dB。新流程跑过两次，分别为 28.01 和 27.99 dB。</p>
+    <div class="findings">
+      <div class="finding"><b>细节来自稠密起点</b>只把起点换成 MVS 点云，PSNR 提高 0.23 dB，地板木纹和小物体随之出现。分辨率和输入视角都没有变。</div>
+      <div class="finding"><b>雾来自缺少几何约束</b>只有稠密起点时，雾在训练中又长了回来（15.7 cm）。加上地面约束后降到 4.5 cm，比 free gaussian 的 6.1 cm 还低。</div>
+      <div class="finding"><b>MCMC 再提高约 0.25 dB</b>同样的起点和上限下，MCMC 的 PSNR 更高，地面不变。单独「只更新可见高斯」没有提升，所以收益来自 MCMC 本身。</div>
+      <div class="finding"><b>更多高斯、深度监督都没用</b>提高上限后模型只长到 359 万个高斯，分数不变。快速模式 MVS 的深度图噪声大，直接当训练目标反而掉 0.6 dB。</div>
+    </div>
+  </div>
+</section>
+
+<section id="analysis">
+  <div class="col">
+    <h2>分析</h2>
+    <h3>拍摄路线：多走一条路线，比多拍几帧有用</h3>
+    <p>capture5 在每条过道上走了四趟：高位去、高位回、低位去、低位回。360° 相机每一帧都看到所有方向，往返一趟看起来有些多余。为了验证，我们复用 capture5 的位姿和图像，只在关键帧子集上重跑 MVS 和训练，然后在全部 510 个留出视角上评分，并按视角所在的路线分组：</p>
+    <ul class="plain">
+      <li><b>完整</b>：四趟全部保留。</li>
+      <li><b>减半</b>：四趟都保留，隔一帧取一帧，共 178 个关键帧。</li>
+      <li><b>单程</b>：每条过道只留一趟高位、一趟低位，共 191 个关键帧。</li>
+    </ul>
+  </div>
+  <div class="col" style="max-width:820px">
+    <div class="chart" id="route">
+      <div class="legend">
+        <span><i class="bg-full"></i>完整</span>
+        <span><i class="bg-half"></i>减半（178 帧）</span>
+        <span><i class="bg-simple"></i>单程（191 帧）</span>
+      </div>
+      <svg id="route-svg" viewBox="0 0 760 300" role="img" aria-label="点图：各组留出视角的平均 PSNR。单程在删掉的高位路线上为 24.08 dB、低位路线上为 22.57 dB，比完整模型低 2.8 到 3.0 dB；减半在每组都与完整模型相差不到 0.3 dB"></svg>
+      <div class="tip" id="route-tip" hidden></div>
+    </div>
+    <details class="data">
+      <summary>查看数据表</summary>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>留出视角分组</th><th class="n">视角数</th><th class="n">完整</th><th class="n">减半</th><th class="n">单程</th></tr></thead>
+          <tbody id="route-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+  <div class="col">
+    <p>单程在自己走过的路线上反而高约 1 dB，换到被删掉的路线上就低 2.8 到 3.0 dB，说明它过拟合了自己的轨迹。即使被删的路线离保留路线只有 10 到 13 cm，也会掉 2.5 到 3 dB。减半的关键帧更少，每组都和完整模型相差不到 0.3 dB。拍摄时该保留的是路线的多样性，帧密度可以减。多出的误差里有 41% 落在饱和的灯和窗户附近，这些区域只占画面的 21%。</p>
+
+    <h3>输入格式：1600 px 针孔图就够了</h3>
+    <p>把针孔图从 1600 px 提到 2060 px，PSNR 只高 0.035 dB，在随机波动之内，HEVC 压缩后的视频本来就没有更细的细节。直接用 gsplat 的鱼眼相机在原始鱼眼图上训练，试过的几个版本都低 2.9 到 3.4 dB；其中让采样窗口均匀覆盖整个镜头的版本，会在每个相机周围长出一圈天花板颜色的高斯。这个差距的原因还没有查清。</p>
+
+    <h3 id="mcmc">MCMC 为什么一开始会崩</h3>
+    <p>直接套用 gsplat 的 MCMC 设置，训练到 1500 步左右画面就开始变糊，显存也被撑爆。原因有两层。我们有两千多张训练图，每张只拍到房间一小部分，一个高斯大约 90% 的训练步都不在画面里。这些步里它只受一个很小的「不透明度越低越好」正则的拉力，Adam 会把方向恒定的小梯度放大成满步长的更新，于是不透明度被一路压到接近 0。MCMC 又会给接近透明的高斯加随机位置扰动，幅度和高斯尺寸的平方成正比，几百万个高斯就这样被带出了房间。</p>
+    <p>修法有三处：每步只更新当前画面里可见的高斯（gsplat 的 SelectiveAdam）；位置扰动降到默认值的十分之一；初始不透明度从 0.5 改为 0.1，因为稠密点云的点本来就互相重叠。gsplat 的示例数据通常只有约 200 张图，每个高斯大部分时间都看得见，所以不会遇到这个问题。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>第 4000 步，短测试</th><th class="n">修复前</th><th class="n">修复后</th><th class="n">默认策略</th></tr></thead>
+        <tbody>
+          <tr><td>不透明度均值</td><td class="n">0.013</td><td class="n">0.085</td><td class="n">0.26</td></tr>
+          <tr><td>高斯尺寸中位数</td><td class="n">270 mm</td><td class="n">19 mm</td><td class="n">17 mm</td></tr>
+          <tr><td>飞出房间（离中心 15 m 以外）的高斯</td><td class="n">366 万</td><td class="n">1.1 万</td><td class="n">0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="usage" class="col">
+  <h2>使用</h2>
+  <p>已在 Ubuntu 22.04、Python 3.11、RTX 4080 SUPER（16 GB）和 31 GB 内存的工作站上跑通。MVS 需要 CUDA 版 pycolmap，它和主环境里的 CPU 版同名，所以单独装在 <code>.venv-mvs</code>。一段 8K 30 fps、3 分钟左右的视频，重建 10 m × 10 m 的房间，全流程约 4 到 5 小时。</p>
+<pre><code><span class="c"># 主环境（PyTorch CUDA 12.8 + gsplat）和 MVS 环境</span>
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python --index-strategy unsafe-best-match -r requirements.txt
+uv venv .venv-mvs --python 3.11
+uv pip install --python .venv-mvs/bin/python -r requirements-mvs.txt
+
+<span class="c"># 一条命令：.insv → 3DGS + 网格 + 仿真场景 + 验收报告</span>
+.venv/bin/python -m recon.pipeline --video insta360/my_capture.insv --run runs/my_capture</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>运行目录里的文件</th><th>内容</th></tr></thead>
+      <tbody>
+        <tr><td><code>gs/lab.ply</code></td><td>3DGS 模型，任何 3DGS 查看器都能打开；<code>lab.compressed.ply</code> 约为四分之一大小</td></tr>
+        <tr><td><code>mesh/lab_visual.glb</code></td><td>带贴图的显示网格</td></tr>
+        <tr><td><code>mesh/lab.xml</code>、<code>mesh/lab.usd</code></td><td>MuJoCo 和 Isaac Sim 场景，含碰撞盒</td></tr>
+        <tr><td><code>report.txt</code></td><td>每项检查的 ok / warn 结果</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">中断后用同一条命令续跑。<code>--skip people|floor|mvs|ceiling</code> 跳过可选阶段，<code>--from</code> 和 <code>--until</code> 控制重做的范围，<code>--dry-run</code> 只列出将要执行的命令。完整说明见 <a href="https://github.com/lcf-work/insta360-3DR#readme">README</a>。</p>
+
+  <h2 id="limits" style="margin-top:44px">局限</h2>
+  <ul class="plain limits">
+    <li><b>只在一间实验室验证过。</b>三次采集来自同一个房间，平面、人物和地面阶段的阈值还没在别的房间检验过。</li>
+    <li><b>天花板约束假设吊顶是一整块水平面。</b>斜顶、跌级吊顶和横梁都不适用，这时用 <code>--skip ceiling</code>。</li>
+    <li><b>贴地看竖直面仍有彩色碎斑。</b>离地 30 cm 看桌子和纸箱侧面时比 free gaussian 多，可能和快速模式 MVS 的深度噪声有关。</li>
+    <li><b>没拍到的地方只能靠推测。</b>桌子底下深处、被人挡住的墙面只剩模糊色块，需要把相机放低补拍。</li>
+    <li><b>碰撞体精度 6 cm。</b>线缆、椅轮等细小结构可能没有碰撞；落球验收在 MuJoCo 中完成，USD 场景还没在 Isaac Sim 里实际运行过。</li>
+  </ul>
+</section>
+
+<section id="cite" class="col">
+  <h2>引用</h2>
+  <div class="copy-wrap">
+<pre id="bibtex"><code>@misc{insta360_3dr_2026,
+  title        = {insta360-3DR: From a 360-Degree Video to a Walkable, Simulation-Ready Indoor Scene},
+  author       = {Lv, Chaofan},
+  year         = {2026},
+  howpublished = {\url{https://github.com/lcf-work/insta360-3DR}}
+}</code></pre>
+    <button type="button" class="ghost" id="copy-bib">复制</button>
+  </div>
+</section>
+
+<footer class="col">
+  <p>页面里的数字来自 capture3（<code>runs/lab_015_v2</code>）、capture4（<code>runs/lab_016_v2</code>）和 capture5（<code>runs/lab_018</code>）的运行结果。逐阶段的细节、参数和更多对比见<a href="recon_pipeline.html">技术报告</a>。顶部点云由 <code>runs/lab_018/mvs/fused.ply</code> 按 5 cm 体素平均得到，去掉了少于 6 个点的体素；SfM 点云没有过滤。</p>
+</footer>
+
+<script>
+/* ---------- comparison sliders ---------- */
+(function () {
+  function bind(cmp) {
+    const input = cmp.querySelector('input[type="range"]');
+    const set = (v) => { v = Math.max(0, Math.min(100, v)); cmp.style.setProperty('--x', v + '%'); input.value = v; };
+    let drag = false;
+    const at = (e) => { const r = cmp.getBoundingClientRect(); set((e.clientX - r.left) / r.width * 100); };
+    cmp.addEventListener('pointerdown', (e) => { drag = true; cmp.setPointerCapture(e.pointerId); at(e); input.focus({ preventScroll: true }); });
+    cmp.addEventListener('pointermove', (e) => { if (drag) at(e); });
+    const end = () => { drag = false; };
+    cmp.addEventListener('pointerup', end); cmp.addEventListener('pointercancel', end);
+    input.addEventListener('input', () => set(+input.value));
+  }
+  document.querySelectorAll('.cmp').forEach(bind);
+
+  // tab groups that swap the left image of every slider in the group
+  document.querySelectorAll('.cmp-group').forEach((g) => {
+    const btns = g.querySelectorAll('.seg button');
+    const cmps = g.querySelectorAll('.cmp');
+    btns.forEach((b) => b.addEventListener('click', () => {
+      btns.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      const srcs = b.dataset.src.split(' ');
+      cmps.forEach((c, i) => {
+        const img = c.querySelector('img.a');
+        img.src = srcs[i] || srcs[0];
+        img.alt = b.dataset.tag;
+        c.querySelector('.tag.l').textContent = b.dataset.tag;
+      });
+    }));
+  });
+
+  // novel-view gallery
+  const nvs = document.getElementById('nvs');
+  const thumbs = document.querySelectorAll('.thumbs button');
+  thumbs.forEach((b) => b.addEventListener('click', () => {
+    thumbs.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+    nvs.querySelector('img.a').src = b.dataset.a;
+    nvs.querySelector('img.b').src = b.dataset.b;
+  }));
+  // warm the cache for the other views once the page is idle
+  window.addEventListener('load', () => setTimeout(() => thumbs.forEach((b) => { new Image().src = b.dataset.a; new Image().src = b.dataset.b; }), 1500));
+
+  // BibTeX copy
+  const copy = document.getElementById('copy-bib');
+  copy.addEventListener('click', () => {
+    const text = document.querySelector('#bibtex code').textContent;
+    const done = () => { copy.textContent = '已复制'; setTimeout(() => { copy.textContent = '复制'; }, 1600); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#bibtex code')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); copy.textContent = '已选中，按 Ctrl+C 复制'; };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+  });
+})();
+
+/* ---------- route experiment dot plot ---------- */
+(function () {
+  const rows = [
+    { name: '全部留出视角', n: 510, full: 26.28, half: 26.19, simple: 25.63 },
+    { name: '单程保留的高位路线', n: 160, full: 26.84, half: 26.77, simple: 27.86 },
+    { name: '单程保留的低位路线', n: 130, full: 25.44, half: 25.17, simple: 26.43 },
+    { name: '单程删掉的高位路线', n: 140, full: 26.87, half: 26.85, simple: 24.08 },
+    { name: '单程删掉的低位路线', n: 80, full: 25.52, half: 25.55, simple: 22.57 },
+  ];
+  const series = [['full', '完整'], ['half', '减半'], ['simple', '单程']];
+  const svg = document.getElementById('route-svg');
+  const tip = document.getElementById('route-tip');
+  const box = document.getElementById('route');
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 760, L = 196, R = 736, top = 18, rowH = 48, lo = 22, hi = 28.5;
+  const H = top + rows.length * rowH + 30;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const x = (v) => L + (v - lo) / (hi - lo) * (R - L);
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+  for (let t = 22; t <= 28; t++) {
+    el('line', { x1: x(t), x2: x(t), y1: top - 6, y2: top + rows.length * rowH - 10, class: 'ch-grid' });
+    el('text', { x: x(t), y: top + rows.length * rowH + 8, 'text-anchor': 'middle', class: 'ch-tick' }, t);
+  }
+  el('text', { x: R, y: top + rows.length * rowH + 26, 'text-anchor': 'end', class: 'ch-tick' }, '平均 PSNR (dB)');
+  const show = (e, html) => {
+    const r = box.getBoundingClientRect(), t = e.target.getBoundingClientRect();
+    tip.innerHTML = html; tip.hidden = false;
+    tip.style.left = (t.left + t.width / 2 - r.left) + 'px'; tip.style.top = (t.top - r.top) + 'px';
+  };
+  const hide = () => { tip.hidden = true; };
+  rows.forEach((r, i) => {
+    const cy = top + i * rowH + rowH / 2 - 6;
+    el('text', { x: 0, y: cy - 2, class: 'ch-row' }, r.name);
+    el('text', { x: 0, y: cy + 15, class: 'ch-sub' }, r.n + ' 个视角');
+    const vals = series.map(([k]) => r[k]);
+    el('line', { x1: x(Math.min(...vals)), x2: x(Math.max(...vals)), y1: cy, y2: cy, class: 'ch-range' });
+    series.forEach(([k, label]) => {
+      const dot = el('circle', { cx: x(r[k]), cy, r: 6, class: 'ch-dot c-' + k, tabindex: 0, role: 'img', 'aria-label': `${r.name}，${label}：${r[k].toFixed(2)} dB` });
+      const html = `<b>${label}</b> · ${r.name}<br>${r[k].toFixed(2)} dB` + (k !== 'full' ? `，比完整 ${(r[k] - r.full >= 0 ? '+' : '')}${(r[k] - r.full).toFixed(2)}` : '');
+      dot.addEventListener('pointerenter', (e) => show(e, html));
+      dot.addEventListener('focus', (e) => show(e, html));
+      dot.addEventListener('pointerleave', hide); dot.addEventListener('blur', hide);
+    });
+    if (i >= 3) {   // label the drop where the story is
+      el('text', { x: x(r.simple) - 12, y: cy + 4, 'text-anchor': 'end', class: 'ch-val' }, r.simple.toFixed(2));
+      el('text', { x: x(Math.max(r.full, r.half)) + 12, y: cy + 4, class: 'ch-val' }, r.full.toFixed(2));
+    }
+  });
+  document.getElementById('route-table').innerHTML = rows.map((r) => `<tr><td>${r.name}</td><td class="n">${r.n}</td><td class="n">${r.full.toFixed(2)}</td><td class="n">${r.half.toFixed(2)}</td><td class="n">${r.simple.toFixed(2)}</td></tr>`).join('');
+})();
+
+/* ---------- point-cloud viewer (WebGL 1, no libraries) ---------- */
+(function () {
+  const root = document.getElementById('viewer');
+  const canvas = root.querySelector('canvas');
+  const status = document.getElementById('v-status');
+  const countEl = document.getElementById('v-count');
+  const wheelTip = document.getElementById('v-wheel');
+  const BASE = 'assets/page/viewer/';
+  const BIN_EXT = '.bin';   // hosts that refuse binary files can serve base64 text instead ('.b64.txt')
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { status.textContent = '这个浏览器不支持 WebGL，无法显示三维点云。'; return; }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function prog(vs, fs) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aCol');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  const pointProg = prog(`
+    attribute vec3 aPos; attribute vec3 aCol;
+    uniform mat4 uMVP; uniform vec3 uMin; uniform vec3 uExt; uniform float uCut; uniform float uSize; uniform float uProj;
+    varying vec3 vCol;
+    void main() {
+      vec3 p = uMin + aPos * uExt;
+      if (p.z > uCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+      vec4 c = uMVP * vec4(p, 1.0);
+      gl_Position = c;
+      gl_PointSize = clamp(uSize * uProj / c.w, 1.5, 48.0);
+      vCol = aCol;
+    }`, `
+    precision mediump float; varying vec3 vCol;
+    void main() { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; gl_FragColor = vec4(vCol, 1.0); }`);
+  const lineProg = prog(`
+    attribute vec3 aPos; attribute vec3 aCol; uniform mat4 uMVP; uniform float uPt; varying vec3 vCol;
+    void main() { gl_Position = uMVP * vec4(aPos, 1.0); gl_PointSize = uPt; vCol = aCol; }`, `
+    precision mediump float; varying vec3 vCol; uniform float uAlpha; uniform float uRound;
+    void main() { if (uRound > 0.5) { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; } gl_FragColor = vec4(vCol, uAlpha); }`);
+  const U = (p, n) => gl.getUniformLocation(p, n);
+  const pu = { mvp: U(pointProg, 'uMVP'), min: U(pointProg, 'uMin'), ext: U(pointProg, 'uExt'), cut: U(pointProg, 'uCut'), size: U(pointProg, 'uSize'), proj: U(pointProg, 'uProj') };
+  const lu = { mvp: U(lineProg, 'uMVP'), alpha: U(lineProg, 'uAlpha'), pt: U(lineProg, 'uPt'), round: U(lineProg, 'uRound') };
+
+  // ---- small matrix helpers (column-major)
+  function persp(fy, a, n, f) { const t = 1 / Math.tan(fy / 2), r = 1 / (n - f); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (n + f) * r, -1, 0, 0, 2 * n * f * r, 0]; }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function lookAt(e, t, up) { const z = norm(sub(e, t)), x = norm(cross(up, z)), y = cross(z, x); return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]; }
+  function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+
+  // ---- state
+  let scene = null, mode = 'mvs', cut = 2.3, showTraj = true, dirty = true, visible = true, auto = !reduced, active = false;
+  const clouds = {};
+  const cam = { yaw: 0, pitch: 0, dist: 0, target: [0, 0, 0] };
+  let home = null, gridBuf = null, gridN = 0, trajBuf = null, trajN = 0;
+  const FOV = 40 * Math.PI / 180;
+
+  function setHome() { Object.assign(cam, JSON.parse(JSON.stringify(home))); dirty = true; }
+
+  async function fetchBytes(url, onProgress) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(url + ' ' + res.status);
+    const total = +res.headers.get('content-length') || 0;
+    if (!res.body || !res.body.getReader) { const b = new Uint8Array(await res.arrayBuffer()); return url.endsWith('.txt') ? Uint8Array.from(atob(new TextDecoder().decode(b).trim()), (c) => c.charCodeAt(0)) : b; }
+    const reader = res.body.getReader(); const parts = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (total && onProgress) onProgress(Math.min(1, got / total)); }
+    const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    if (!url.endsWith('.txt')) return out;
+    const bin = atob(new TextDecoder().decode(out).trim()), dec = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) dec[i] = bin.charCodeAt(i);
+    return dec;
+  }
+  function upload(bytes) {
+    const n = Math.floor(bytes.length / 9);
+    const pos = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pos); gl.bufferData(gl.ARRAY_BUFFER, bytes.subarray(0, 6 * n), gl.STATIC_DRAW);
+    const col = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, col); gl.bufferData(gl.ARRAY_BUFFER, bytes.subarray(6 * n, 9 * n), gl.STATIC_DRAW);
+    return { n, pos, col };
+  }
+  function floatBuf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b; }
+
+  function buildStatic() {
+    const [[x0, y0], [x1, y1]] = scene.room_rect;
+    const g = [], gc = [0.55, 0.72, 0.78];
+    const push = (a, b) => { g.push(...a, ...gc, ...b, ...gc); };
+    for (let x = Math.ceil(x0); x <= x1; x++) push([x, y0, 0.004], [x, y1, 0.004]);
+    for (let y = Math.ceil(y0); y <= y1; y++) push([x0, y, 0.004], [x1, y, 0.004]);
+    // room outline on the floor
+    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; push([a[0], a[1], 0.004], [b[0], b[1], 0.004]); }
+    gridN = g.length / 6; gridBuf = floatBuf(g);
+    const t = [], zs = scene.trajectory.map((p) => p[2]); const zl = Math.min(...zs), zh = Math.max(...zs);
+    const lo = [0.89, 0.44, 0.16], hi = [0.24, 0.78, 0.88];
+    for (const p of scene.trajectory) { const k = (p[2] - zl) / (zh - zl); t.push(p[0], p[1], p[2], lo[0] + (hi[0] - lo[0]) * k, lo[1] + (hi[1] - lo[1]) * k, lo[2] + (hi[2] - lo[2]) * k); }
+    trajN = t.length / 6; trajBuf = floatBuf(t);
+    document.getElementById('v-trajkey').innerHTML = `相机离地 ${zl.toFixed(2)} m<i class="ramp"></i>${zh.toFixed(2)} m`;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    home = { yaw: -2.25, pitch: 0.8, dist: Math.max(x1 - x0, y1 - y0) * 1.2, target: [cx, cy, 0.3] };
+    setHome();
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true; }
+  }
+
+  function draw() {
+    resize();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.043, 0.067, 0.082, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    const cp = Math.cos(cam.pitch), eye = [cam.target[0] + cam.dist * cp * Math.cos(cam.yaw), cam.target[1] + cam.dist * cp * Math.sin(cam.yaw), cam.target[2] + cam.dist * Math.sin(cam.pitch)];
+    const mvp = mul(persp(FOV, canvas.width / canvas.height, 0.1, 100), lookAt(eye, cam.target, [0, 0, 1]));
+    const cl = clouds[mode];
+    if (cl) {
+      gl.useProgram(pointProg);
+      gl.uniformMatrix4fv(pu.mvp, false, mvp);
+      gl.uniform3fv(pu.min, scene.bbox_min); gl.uniform3fv(pu.ext, scene.bbox_max.map((v, i) => v - scene.bbox_min[i]));
+      gl.uniform1f(pu.cut, cut); gl.uniform1f(pu.size, scene.voxel_m * 1.15); gl.uniform1f(pu.proj, canvas.height / (2 * Math.tan(FOV / 2)));
+      gl.bindBuffer(gl.ARRAY_BUFFER, cl.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, true, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, cl.col); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, cl.n);
+    }
+    gl.useProgram(lineProg); gl.uniformMatrix4fv(lu.mvp, false, mvp);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const bindLine = (buf) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12); };
+    gl.disable(gl.DEPTH_TEST);   // grid and trajectory read as overlays on top of the cloud
+    bindLine(gridBuf); gl.uniform1f(lu.alpha, 0.16); gl.uniform1f(lu.round, 0); gl.uniform1f(lu.pt, 1); gl.drawArrays(gl.LINES, 0, gridN);
+    if (showTraj) {
+      bindLine(trajBuf); gl.uniform1f(lu.alpha, 0.55); gl.drawArrays(gl.LINE_STRIP, 0, trajN);
+      gl.uniform1f(lu.alpha, 1); gl.uniform1f(lu.round, 1); gl.uniform1f(lu.pt, 5 * Math.min(window.devicePixelRatio || 1, 2)); gl.drawArrays(gl.POINTS, 0, trajN);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    dirty = false;
+  }
+
+  let last = 0;
+  function frame(t) {
+    const dt = last ? Math.min(0.05, (t - last) / 1000) : 0; last = t;
+    if (auto && scene) { cam.yaw += dt * 0.1; dirty = true; }
+    if (dirty && visible && scene) { draw(); if (!canvas.classList.contains('ready') && clouds[mode]) canvas.classList.add('ready'); }
+    requestAnimationFrame(frame);
+  }
+
+  // ---- interaction
+  const ptrs = new Map();
+  const stopAuto = () => { auto = false; };
+  function orbit(dx, dy) { cam.yaw -= dx * 0.006; cam.pitch = Math.max(0.04, Math.min(1.52, cam.pitch + dy * 0.006)); dirty = true; }
+  function pan(dx, dy) {
+    // camera right = (-sin, cos), screen-up on the ground = (-cos, -sin); the scene follows the cursor
+    const s = cam.dist * 0.0016, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    cam.target[0] += (sy * dx - cy * dy) * s; cam.target[1] += (-cy * dx - sy * dy) * s;
+    const [lo, hi] = [scene.bbox_min, scene.bbox_max];
+    cam.target[0] = Math.max(lo[0], Math.min(hi[0], cam.target[0])); cam.target[1] = Math.max(lo[1], Math.min(hi[1], cam.target[1]));
+    dirty = true;
+  }
+  function zoom(f) { cam.dist = Math.max(1.5, Math.min(40, cam.dist * f)); dirty = true; }
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey || e.ctrlKey });
+    stopAuto(); active = true; wheelTip.style.opacity = '0';
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId); if (!p || !scene) return;
+    if (ptrs.size === 1) { const dx = e.clientX - p.x, dy = e.clientY - p.y; p.pan ? pan(dx, dy) : orbit(dx, dy); }
+    else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const before = Math.hypot(a.x - b.x, a.y - b.y), mx0 = (a.x + b.x) / 2, my0 = (a.y + b.y) / 2;
+      p.x = e.clientX; p.y = e.clientY;
+      const [c, d] = [...ptrs.values()];
+      const after = Math.hypot(c.x - d.x, c.y - d.y);
+      if (before > 0 && after > 0) zoom(before / after);
+      pan((c.x + d.x) / 2 - mx0, (c.y + d.y) / 2 - my0);
+      return;
+    }
+    p.x = e.clientX; p.y = e.clientY;
+  });
+  const up = (e) => ptrs.delete(e.pointerId);
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('dblclick', () => { stopAuto(); setHome(); });
+  canvas.addEventListener('wheel', (e) => { if (!active) return; e.preventDefault(); stopAuto(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  document.addEventListener('pointerdown', (e) => { if (!root.contains(e.target)) { active = false; wheelTip.style.opacity = ''; } });
+  canvas.addEventListener('keydown', (e) => {
+    const k = { ArrowLeft: () => orbit(-20, 0), ArrowRight: () => orbit(20, 0), ArrowUp: () => orbit(0, -20), ArrowDown: () => orbit(0, 20), '+': () => zoom(0.9), '=': () => zoom(0.9), '-': () => zoom(1.1) }[e.key];
+    if (k) { e.preventDefault(); stopAuto(); k(); }
+  });
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) dirty = true; }).observe(root);
+  window.addEventListener('resize', () => { dirty = true; });
+
+  // ---- controls
+  const bM = document.getElementById('v-mvs'), bS = document.getElementById('v-sfm');
+  function label() {
+    const s = scene[mode];
+    const raw = mode === 'mvs' ? `${(s.points_raw / 1e4).toFixed(0)} 万个 MVS 点` : `${(s.points_raw / 1e4).toFixed(1)} 万个 SfM 点`;
+    countEl.textContent = `${mode === 'mvs' ? 'MVS 稠密点' : 'SfM 稀疏点'} · ${(s.voxels / 1e4).toFixed(1)} 万个 5 cm 体素，来自 ${raw}`;
+  }
+  async function setMode(m) {
+    mode = m; bM.setAttribute('aria-pressed', String(m === 'mvs')); bS.setAttribute('aria-pressed', String(m === 'sfm'));
+    if (!clouds[m]) {
+      status.hidden = false; status.textContent = '正在加载 SfM 点云…';
+      try { clouds[m] = upload(await fetchBytes(BASE + m + BIN_EXT, (f) => { status.textContent = `正在加载 SfM 点云 · ${Math.round(f * 100)}%`; })); }
+      catch (err) { status.textContent = '点云加载失败，请刷新页面重试。'; return; }
+      status.hidden = true;
+    }
+    label(); dirty = true;
+  }
+  bM.addEventListener('click', () => setMode('mvs'));
+  bS.addEventListener('click', () => setMode('sfm'));
+  const cutIn = document.getElementById('v-cut'), cutOut = document.getElementById('v-cut-out');
+  cutIn.addEventListener('input', () => { cut = +cutIn.value; cutOut.textContent = cut.toFixed(2) + ' m'; dirty = true; });
+  document.getElementById('v-traj').addEventListener('change', (e) => { showTraj = e.target.checked; document.getElementById('v-trajkey').style.visibility = showTraj ? '' : 'hidden'; dirty = true; });
+  document.getElementById('v-reset').addEventListener('click', () => { if (home) setHome(); });
+
+  // ---- load
+  (async () => {
+    try {
+      scene = await (await fetch(BASE + 'scene.json')).json();
+      buildStatic();
+      const bytes = await fetchBytes(BASE + 'mvs' + BIN_EXT, (f) => { status.textContent = `正在加载点云 · ${Math.round(f * 100)}%`; });
+      clouds.mvs = upload(bytes);
+      label(); status.hidden = true; dirty = true;
+    } catch (err) {
+      status.textContent = '点云加载失败。用本地文件打开时，请在 docs/ 下运行 python3 -m http.server 再访问。';
+      console.error(err);
+    }
+  })();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

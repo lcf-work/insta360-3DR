@@ -41,6 +41,15 @@ def masks(a) -> str:
     return "masks" if "people" in a.skip else "masks_gs"
 
 
+def target_arg(value: str) -> str:
+    text = value.strip().lower()
+    if text == "auto":
+        return "auto"
+    if int(text) < 0:
+        raise argparse.ArgumentTypeError("must be 'auto' or a non-negative integer")
+    return str(int(text))
+
+
 def train_command(a) -> list[str]:
     command = ["recon.train_gs", "--run", str(a.run), "--out", "gs", "--masks", masks(a)]
     if "floor" not in a.skip:
@@ -48,7 +57,8 @@ def train_command(a) -> list[str]:
     if "ceiling" not in a.skip:
         command += ["--ceiling", "ceiling"]
     if "mvs" not in a.skip:  # MCMC is only tested from the dense start; without MVS the old setup is kept
-        command += ["--init", "mvs/fused.ply", "--max-gaussians", "6000000", "--strategy", "mcmc"]
+        command += ["--init", "mvs/fused.ply", "--strategy", "mcmc"]
+    command += ["--target-gaussians", a.target_gaussians]
     return command
 
 
@@ -59,7 +69,8 @@ STAGES = (
     ("rig", "sfm/rig_calibration.json", lambda a: ["recon.rig_calib", "--run", str(a.run)]),
     ("imu", "sfm/metric/images.bin", lambda a: ["recon.imu_align", "--run", str(a.run)]),
     ("planes", "sfm/metric_checks.json", lambda a: ["recon.planes", "--run", str(a.run)]),
-    ("prior", "gs_prior/lab.ply", lambda a: ["recon.train_gs", "--run", str(a.run), "--out", "gs_prior"]),
+    ("prior", "gs_prior/lab.ply",
+     lambda a: ["recon.train_gs", "--run", str(a.run), "--out", "gs_prior", "--target-gaussians", "0"]),
     ("people", "masks_gs/summary.json",
      lambda a: ["recon.people", "--run", str(a.run), "--self-mask", str(a.self_mask)]),
     ("floor", "floor/summary.json", lambda a: ["recon.floor", "--run", str(a.run), "--masks", masks(a)]),
@@ -83,6 +94,8 @@ def main() -> int:
     parser.add_argument("--skip", nargs="+", choices=OPTIONAL, default=[], help="leave out these optional stages")
     parser.add_argument("--mvs-python", type=Path, default=Path(".venv-mvs/bin/python"),
                         help="Python with the CUDA build of pycolmap, for the mvs stage")
+    parser.add_argument("--target-gaussians", type=target_arg, default="auto",
+                        help="final 3DGS Gaussian budget ('auto' scales by metric surface area, 0 disables)")
     parser.add_argument("--dry-run", action="store_true", help="show what would run")
     args = parser.parse_args()
 

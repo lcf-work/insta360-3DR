@@ -22,6 +22,13 @@ turned MCMC's tiny opacity regularizer into full steps there, so every opacity s
 grows with size squared) hit all Gaussians and they drifted out of the room. The noise is also 10x below
 gsplat's default. On 015 from the MVS start: 28.01 dB on 320 held-out views against 27.74 with the
 default strategy, at the same floor haze and training time.
+
+With --target-gaussians auto (the default), budgets scale automatically with the metric 3D surface
+area (occupied 3 cm voxels of the dense cloud, clamped to 0.5 M - 3.5 M for smooth WebGL viewing, with the
+MCMC pool capped to fit GPU VRAM and training steps guaranteeing at least 8 passes per view). Once
+densification finishes at 5/6 of training, the faint haze layer (opacity <= 0.05) is dropped, the top
+Gaussians by occluded blending weight are kept, and the final 1/6 steps polish them without MCMC's opacity
+penalty or position noise. Pass --target-gaussians 0 to disable pruning, or an explicit count to override.
 """
 from __future__ import annotations
 
@@ -58,6 +65,10 @@ EVAL_VIEWS = 60
 
 MCMC_NOISE_LR = 5e4  # gsplat's default 5e5 moved faint Gaussians tens of cm per step here
 MCMC_REGULARIZER = 0.01  # weight of the mean opacity and the mean scale (gsplat's MCMC setting)
+PRUNE_SCORE_SIZE = 800  # image width used when accumulating per-Gaussian blending weights for pruning
+SURFACE_VOXEL_M = 0.03  # 1 occupied 3 cm surface voxel ~= 1 final polished Gaussian
+MIN_TARGET_GAUSSIANS = 500_000
+MAX_TARGET_GAUSSIANS = 3_500_000  # keeps single-file scenes responsive in SuperSplat / WebGL viewers
 
 # Plane constraints (floor, ceiling): weights tuned on the floor and reused for the ceiling.
 FLOOR_FREE_MARGIN_M = 0.04  # Gaussians centred further than this from the plane, room side, must not hide it
@@ -134,6 +145,38 @@ def init_gaussians(model: pycolmap.Reconstruction) -> torch.nn.ParameterDict:
     return gaussians_from_points(xyz, rgb, min_spacing=1e-3)
 
 
+def auto_or_int(value: str) -> int | None:
+    return None if value.strip().lower() == "auto" else int(value)
+
+
+def count_voxels(xyz: np.ndarray, size: float) -> int:
+    """Count occupied 3D metric voxels of edge length `size` meters."""
+    if len(xyz) == 0:
+        return 0
+    shifted = xyz - xyz.min(axis=0)
+    cells = np.floor(shifted / size).astype(np.uint64)
+    keys = (cells[:, 0] << np.uint64(42)) | (cells[:, 1] << np.uint64(21)) | cells[:, 2]
+    return int(len(np.unique(keys)))
+
+
+def sfm_surface_estimate(model: pycolmap.Reconstruction) -> int:
+    """Estimate target Gaussian budget from metric SfM horizontal occupancy when MVS is unavailable."""
+    xyz = np.array([p.xyz for p in model.points3D.values() if p.error < 2.0 and p.track.length() >= 3])
+    if len(xyz) == 0:
+        return 1_500_000
+    shifted = xyz[:, :2] - xyz[:, :2].min(axis=0)
+    cells = np.floor(shifted / 0.5).astype(np.uint64)
+    _, counts = np.unique((cells[:, 0] << np.uint64(32)) | cells[:, 1], return_counts=True)
+    floor_m2 = int((counts >= 10).sum()) * 0.25  # ignore sparse exterior points seen through windows
+    return int(round(floor_m2 * 17_000))
+
+
+def safe_mcmc_vram_cap() -> int:
+    """Max MCMC pool that fits comfortably on the active GPU (~1.45 GB/M splats + 3.5 GB reserve)."""
+    vram_gb = torch.cuda.get_device_properties(0).total_memory / (2 ** 30)
+    return int(np.clip(round((vram_gb - 3.5) / 1.45 * 1_000_000, -5), 3_500_000, 14_000_000))
+
+
 def voxel_downsample(xyz: np.ndarray, rgb: np.ndarray, target: int) -> tuple[np.ndarray, np.ndarray, float]:
     """Keep one point per voxel, with the voxel size searched so that about `target` points remain."""
     if len(xyz) <= target:
@@ -141,12 +184,12 @@ def voxel_downsample(xyz: np.ndarray, rgb: np.ndarray, target: int) -> tuple[np.
     shifted = xyz - xyz.min(axis=0)
 
     def first_per_voxel(size: float) -> np.ndarray:
-        cells = np.floor(shifted / size).astype(np.int64)  # < 2^21 cells per axis for rooms under 200 m
-        keys = (cells[:, 0] << 42) | (cells[:, 1] << 21) | cells[:, 2]
+        cells = np.floor(shifted / size).astype(np.uint64)
+        keys = (cells[:, 0] << np.uint64(42)) | (cells[:, 1] << np.uint64(21)) | cells[:, 2]
         return np.unique(keys, return_index=True)[1]
 
-    low, high = 1e-4, 0.2
-    for _ in range(18):
+    low, high = 1e-4, 1.0
+    for _ in range(20):
         size = math.sqrt(low * high)
         if len(first_per_voxel(size)) > target:
             low = size
@@ -156,7 +199,7 @@ def voxel_downsample(xyz: np.ndarray, rgb: np.ndarray, target: int) -> tuple[np.
     return xyz[first], rgb[first], high
 
 
-def init_from_point_cloud(path: Path, target: int) -> torch.nn.ParameterDict:
+def load_dense_cloud(path: Path) -> tuple[np.ndarray, np.ndarray]:
     import open3d as o3d
 
     cloud = o3d.io.read_point_cloud(str(path))
@@ -165,6 +208,12 @@ def init_from_point_cloud(path: Path, target: int) -> torch.nn.ParameterDict:
         raise ValueError(f"{path} has no points")
     if len(rgb) != len(xyz):
         rgb = np.full_like(xyz, 0.5)
+    return xyz, rgb
+
+
+def init_from_point_cloud(path: Path, target: int,
+                          cloud_data: tuple[np.ndarray, np.ndarray] | None = None) -> torch.nn.ParameterDict:
+    xyz, rgb = cloud_data if cloud_data is not None else load_dense_cloud(path)
     total = len(xyz)
     xyz, rgb, voxel = voxel_downsample(xyz, rgb, target)
     print(f"dense init: {total} points in {path.name}, {len(xyz)} kept on a {voxel * 1000:.1f} mm grid", flush=True)
@@ -302,11 +351,66 @@ def evaluate(params, run: Path, views: list[View], out: Path | None, masks: str 
     return {"views": len(psnrs), "psnr": float(np.mean(psnrs)), "ssim": float(np.mean(ssims))}
 
 
-def export(params, out: Path) -> int:
+def score_importance(params, run: Path, views: list[View], masks: str, stride: int = 2) -> torch.Tensor:
+    """Exact occluded alpha-blending contribution sum_{v, p in mask} T_{p,i} * alpha_{p,i}."""
+    with torch.no_grad():
+        means = params["means"].detach()
+        quats = F.normalize(params["quats"].detach(), dim=-1)
+        scales = torch.exp(params["scales"].detach())
+        opacities = torch.sigmoid(params["opacities"].detach())
+    n = len(means)
+    total_weight = torch.zeros(n, device=DEVICE, dtype=torch.float32)
+    for view in views[::stride]:
+        mask_np = cv2.imread(str(run / masks / f"{view.name}.png"), cv2.IMREAD_GRAYSCALE)
+        if mask_np is None:
+            continue
+        h, w = mask_np.shape[:2]
+        scale = PRUNE_SCORE_SIZE / w
+        sh, sw = int(round(h * scale)), PRUNE_SCORE_SIZE
+        mask_t = torch.from_numpy(
+            cv2.resize(mask_np, (sw, sh), interpolation=cv2.INTER_NEAREST) > 0
+        ).to(DEVICE, dtype=torch.float32)
+        colors = torch.ones((n, 1), device=DEVICE, dtype=torch.float32, requires_grad=True)
+        viewmat = torch.tensor(view.viewmat, dtype=torch.float32, device=DEVICE)[None]
+        K = torch.tensor(view.K, dtype=torch.float32, device=DEVICE)[None]
+        K[:, :2] *= scale
+        image, _, _ = rasterization(
+            means=means, quats=quats, scales=scales, opacities=opacities, colors=colors,
+            viewmats=viewmat, Ks=K, width=sw, height=sh, sh_degree=None,
+            near_plane=NEAR_PLANE, far_plane=FAR_PLANE, packed=False, render_mode="RGB",
+        )
+        (image[0, ..., 0] * mask_t).sum().backward()
+        total_weight += colors.grad[:, 0]
+    return total_weight
+
+
+def prune_gaussians(params, run: Path, views: list[View], masks: str,
+                    min_opacity: float, target: int, stride: int = 2) -> torch.nn.ParameterDict:
+    """Filter Gaussians by min_opacity, then keep the top `target` by occluded blending weight."""
+    t0 = time.time()
+    raw_count = len(params["means"])
+    op_keep = torch.sigmoid(params["opacities"].detach()) > min_opacity
+    kept = {k: v.detach()[op_keep] for k, v in params.items()} if int(op_keep.sum()) > 0 else {
+        k: v.detach() for k, v in params.items()
+    }
+    after_op = len(kept["means"])
+    min_w = None
+    if target > 0 and after_op > target:
+        scores = score_importance(kept, run, views, masks, stride=stride)
+        topk = torch.topk(scores, target).indices.sort().values
+        min_w = float(scores[topk].min().item())
+        kept = {k: v[topk] for k, v in kept.items()}
+    extra = f", min kept weight={min_w:.2f}" if min_w is not None else ""
+    print(f"pruned gaussians: {raw_count} -> {after_op} (opacity > {min_opacity}) -> {len(kept['means'])} "
+          f"in {time.time() - t0:.1f}s{extra}", flush=True)
+    return torch.nn.ParameterDict({k: torch.nn.Parameter(v.clone()) for k, v in kept.items()})
+
+
+def export(params, out: Path, min_opacity: float = 0.01) -> int:
     out.mkdir(parents=True, exist_ok=True)
     with torch.no_grad():
         # Filter by opacity only: a spatial crop would delete real content seen through open doors.
-        keep = torch.sigmoid(params["opacities"]) > 0.01
+        keep = torch.sigmoid(params["opacities"]) > min_opacity
         args = dict(
             means=params["means"][keep], scales=params["scales"][keep],
             quats=F.normalize(params["quats"][keep], dim=-1),
@@ -347,31 +451,67 @@ def train(args: argparse.Namespace) -> None:
 
     centers = np.array([-v.viewmat[:3, :3].T @ v.viewmat[:3, 3] for v in train_views])
     scene_scale = 1.1 * float(np.linalg.norm(centers - centers.mean(0), axis=1).max())
-    params = init_gaussians(model) if args.init == "sfm" else init_from_point_cloud(args.run / args.init,
-                                                                                     args.init_points)
-    print(f"initial gaussians: {len(params['means'])} from {args.init}, budget {args.max_gaussians}, "
-          f"scene scale: {scene_scale:.2f} m", flush=True)
+    mcmc = args.strategy == "mcmc"
+
+    if args.init == "sfm":
+        surface_est = sfm_surface_estimate(model)
+        target_gaussians = (int(np.clip(surface_est, MIN_TARGET_GAUSSIANS, MAX_TARGET_GAUSSIANS))
+                            if args.target_gaussians is None else args.target_gaussians)
+        if args.max_gaussians is not None:
+            max_gaussians = args.max_gaussians
+        elif mcmc:
+            max_gaussians = int(np.clip(round(max(surface_est * 4, target_gaussians * 2), -5),
+                                        2_000_000, safe_mcmc_vram_cap()))
+        else:
+            max_gaussians = max(3_500_000, int(round(target_gaussians * 1.5, -5)))
+        params = init_gaussians(model)
+        print(f"sfm surface estimate: ~{surface_est} gaussians", flush=True)
+    else:
+        cloud_path = args.run / args.init
+        raw_xyz, raw_rgb = load_dense_cloud(cloud_path)
+        voxels_30mm = count_voxels(raw_xyz, SURFACE_VOXEL_M)
+        target_gaussians = (int(np.clip(voxels_30mm, MIN_TARGET_GAUSSIANS, MAX_TARGET_GAUSSIANS))
+                            if args.target_gaussians is None else args.target_gaussians)
+        if args.max_gaussians is not None:
+            max_gaussians = args.max_gaussians
+        elif mcmc:
+            max_gaussians = int(np.clip(round(max(voxels_30mm * 4, target_gaussians * 2), -5),
+                                        2_000_000, safe_mcmc_vram_cap()))
+        else:
+            max_gaussians = max(3_500_000, int(round(max(voxels_30mm * 2, target_gaussians * 1.5), -5)))
+        init_points = (min(count_voxels(raw_xyz, 0.015), int(round(max_gaussians * 0.75, -4)))
+                       if args.init_points is None else args.init_points)
+        print(f"metric surface voxels (30 mm): {voxels_30mm}", flush=True)
+        params = init_from_point_cloud(cloud_path, init_points, cloud_data=(raw_xyz, raw_rgb))
+        del raw_xyz, raw_rgb
+        if args.max_gaussians is None:
+            max_gaussians = max(max_gaussians, len(params["means"]))
+
+    steps = (30_000 if (args.target_gaussians == 0 and args.init == "sfm")
+             else int(np.clip(round(len(train_views) * 8, -3), 30_000, 90_000))
+             ) if args.steps is None else args.steps
+    print(f"initial gaussians: {len(params['means'])} from {args.init}, max budget: {max_gaussians}, "
+          f"target: {target_gaussians}, steps: {steps}, scene scale: {scene_scale:.2f} m", flush=True)
 
     rates = {"means": 1.6e-4 * scene_scale, "scales": 5e-3, "quats": 1e-3, "opacities": 5e-2,
              "sh0": 2.5e-3, "shN": 2.5e-3 / 20}
-    mcmc = args.strategy == "mcmc"
     if mcmc:  # update only the Gaussians seen in the current view, see the module docstring
         optimizers = {k: SelectiveAdam([{"params": [params[k]], "lr": lr}], eps=1e-15, betas=(0.9, 0.999))
                       for k, lr in rates.items()}
     else:
         optimizers = {k: torch.optim.Adam([params[k]], lr=lr, eps=1e-15) for k, lr in rates.items()}
-    means_decay = torch.optim.lr_scheduler.ExponentialLR(optimizers["means"], 0.01 ** (1.0 / args.steps))
+    means_decay = torch.optim.lr_scheduler.ExponentialLR(optimizers["means"], 0.01 ** (1.0 / steps))
     gain = torch.nn.Parameter(torch.zeros(n_exposures, 3, device=DEVICE))
     offset = torch.nn.Parameter(torch.zeros(n_exposures, 3, device=DEVICE))
     exposure_optimizer = torch.optim.Adam([gain, offset], lr=1e-3)
 
     if mcmc:
-        strategy = MCMCStrategy(cap_max=args.max_gaussians, noise_lr=MCMC_NOISE_LR,
-                                refine_stop_iter=min(25_000, int(args.steps * 0.83)))
+        strategy = MCMCStrategy(cap_max=max_gaussians, noise_lr=MCMC_NOISE_LR,
+                                refine_stop_iter=max(1, steps * 5 // 6))
         strategy.check_sanity(params, optimizers)
         strategy_state = strategy.initialize_state()
     else:
-        strategy = DefaultStrategy(refine_stop_iter=min(15_000, args.steps // 2), verbose=False)
+        strategy = DefaultStrategy(refine_stop_iter=max(1, steps // 2), verbose=False)
         strategy.check_sanity(params, optimizers)
         strategy_state = strategy.initialize_state(scene_scale=scene_scale)
 
@@ -386,9 +526,15 @@ def train(args: argparse.Namespace) -> None:
 
     output = args.run / args.out
     output.mkdir(exist_ok=True)
+    min_opacity = args.min_opacity if args.min_opacity is not None else (0.05 if target_gaussians > 0 else 0.01)
+    prune_step = (max(1, min(steps - 1, max(strategy.refine_stop_iter, steps * 5 // 6)))
+                  if target_gaussians > 0 and steps >= 2 else None)
+    pruned = False
+    use_selective = mcmc
+    scales_decay = None
     history, plane_terms = [], {f"{name}_{term}": [] for name in planes for term in ("depth", "free")}
     started = time.time()
-    for step in range(args.steps):
+    for step in range(steps):
         try:
             batch = next(batches)
         except StopIteration:
@@ -411,7 +557,7 @@ def train(args: argparse.Namespace) -> None:
         scales = torch.exp(params["scales"])
         loss = loss + 0.01 * F.relu(scales.max(-1).values / scales.min(-1).values - MAX_ANISOTROPY).mean()
         loss = loss + 1e-3 * (gain[exposure].square().mean() + offset[exposure].square().mean())
-        if mcmc:
+        if mcmc and not pruned:
             loss = loss + MCMC_REGULARIZER * (torch.sigmoid(params["opacities"]).mean() + scales.mean())
 
         for name, (normal, plane_offset) in planes.items():
@@ -439,48 +585,73 @@ def train(args: argparse.Namespace) -> None:
         if not math.isfinite(loss.item()):
             raise RuntimeError(f"loss became non-finite at step {step}")
 
-        strategy.step_pre_backward(params, optimizers, strategy_state, step, info)
+        if not pruned:
+            strategy.step_pre_backward(params, optimizers, strategy_state, step, info)
         loss.backward()
-        visible = (info["radii"] > 0).all(-1).any(0) if mcmc else None  # Gaussians drawn in this view
+        visible = (info["radii"] > 0).all(-1).any(0) if use_selective else None  # Gaussians drawn in this view
         for optimizer in optimizers.values():
-            optimizer.step(visible) if mcmc else optimizer.step()
+            optimizer.step(visible) if use_selective else optimizer.step()
             optimizer.zero_grad(set_to_none=True)
         if step >= EXPOSURE_START_STEP:
             exposure_optimizer.step()
         exposure_optimizer.zero_grad(set_to_none=True)
-        if mcmc:
-            strategy.step_post_backward(params, optimizers, strategy_state, step, info,
-                                        lr=means_decay.get_last_lr()[0])
-        else:
-            strategy.step_post_backward(params, optimizers, strategy_state, step, info, packed=False)
+        if not pruned:
+            if mcmc:
+                strategy.step_post_backward(params, optimizers, strategy_state, step, info,
+                                            lr=means_decay.get_last_lr()[0])
+            else:
+                strategy.step_post_backward(params, optimizers, strategy_state, step, info, packed=False)
         means_decay.step()
+        if scales_decay is not None:
+            scales_decay.step()
 
         count = len(params["means"])
-        if not mcmc and count >= args.max_gaussians and strategy.refine_stop_iter > step:
+        if not mcmc and not pruned and count >= max_gaussians and strategy.refine_stop_iter > step:
             strategy.refine_stop_iter = step
             print(f"step {step}: reached {count} gaussians, densification stopped", flush=True)
         done = step + 1
+        if pruned and done == steps:
+            with torch.no_grad():
+                final_keep = torch.sigmoid(params["opacities"]) > min_opacity
+                if 0 < int(final_keep.sum()) < count:
+                    params = torch.nn.ParameterDict({
+                        k: torch.nn.Parameter(v.detach()[final_keep]) for k, v in params.items()
+                    })
+                    count = len(params["means"])
         if done % 200 == 0:
             elapsed = time.time() - started
             extra = "".join(f" {key}={np.mean(values):.4f}" for key, values in plane_terms.items() if values)
             plane_terms = {key: [] for key in plane_terms}
-            print(f"step {done}/{args.steps} loss={loss.item():.4f}{extra} gaussians={count} "
+            print(f"step {done}/{steps} loss={loss.item():.4f}{extra} gaussians={count} "
                   f"vram={torch.cuda.max_memory_allocated() / 2**30:.1f}GB "
-                  f"eta={(args.steps - done) * elapsed / done / 60:.0f}min", flush=True)
-        if done % args.eval_every == 0 or done == args.steps:
+                  f"eta={(steps - done) * elapsed / done / 60:.0f}min", flush=True)
+        if done % args.eval_every == 0 or done == steps:
             metrics = evaluate(params, args.run, test_views, output / "renders" / f"step_{done:06d}", args.masks)
             metrics.update(step=done, gaussians=count, minutes=(time.time() - started) / 60,
                            masks=args.masks, floor_constraint="floor" in planes,
                            ceiling_constraint="ceiling" in planes, init=args.init,
-                           strategy=args.strategy)
+                           strategy=args.strategy, pruned=pruned, target_gaussians=target_gaussians)
             history.append(metrics)
             (output / "metrics.json").write_text(json.dumps(history, indent=1))
-            torch.save({"step": done, "params": {k: v.detach().cpu() for k, v in params.items()}},
+            torch.save({"step": done, "params": {k: v.detach().cpu() for k, v in params.items()},
+                        "gain": gain.detach().cpu(), "offset": offset.detach().cpu()},
                        output / "checkpoint.pt")
             print(f"eval step {done}: PSNR={metrics['psnr']:.2f} SSIM={metrics['ssim']:.4f} "
                   f"on {metrics['views']} held-out views", flush=True)
+        if prune_step is not None and not pruned and done == prune_step:
+            params = prune_gaussians(params, args.run, train_views, args.masks, min_opacity, target_gaussians)
+            rem_steps = max(steps - done, 1)
+            fine_rates = {"means": 1.6e-5 * scene_scale, "scales": 2.5e-3, "quats": 5e-4,
+                          "opacities": 2.5e-2, "sh0": 1.5e-3, "shN": 1.5e-3 / 20}
+            optimizers = {k: SelectiveAdam([{"params": [params[k]], "lr": lr}], eps=1e-15, betas=(0.9, 0.999))
+                          for k, lr in fine_rates.items()}
+            means_decay = torch.optim.lr_scheduler.ExponentialLR(optimizers["means"], 0.1 ** (1.0 / rem_steps))
+            scales_decay = torch.optim.lr_scheduler.ExponentialLR(optimizers["scales"], 0.25 ** (1.0 / rem_steps))
+            pruned = True
+            use_selective = True
+            torch.cuda.empty_cache()
 
-    kept = export(params, output)
+    kept = export(params, output, min_opacity=min_opacity)
     print(f"exported {kept} gaussians to {output}", flush=True)
 
 
@@ -493,17 +664,23 @@ def main() -> None:
     parser.add_argument("--floor", default=None, help="floor mask folder under the run (enables the floor constraint)")
     parser.add_argument("--ceiling", default=None,
                         help="ceiling mask folder under the run (enables the ceiling constraint)")
-    parser.add_argument("--steps", type=int, default=30_000)
+    parser.add_argument("--steps", type=auto_or_int, default=None,
+                        help="training steps, or 'auto' (~8 passes per view, clamped to 30k-90k)")
     parser.add_argument("--eval-every", type=int, default=5_000)
     parser.add_argument("--max-blur", type=float, default=3.0)
     parser.add_argument("--test-every", type=int, default=8)
-    parser.add_argument("--max-gaussians", type=int, default=3_500_000)
+    parser.add_argument("--max-gaussians", type=auto_or_int, default=None,
+                        help="densification cap, or 'auto' (scaled by surface area within GPU VRAM)")
+    parser.add_argument("--target-gaussians", type=auto_or_int, default=None,
+                        help="final Gaussian budget ('auto' = 3 cm surface voxels in 0.5M-3.5M, 0 disables)")
+    parser.add_argument("--min-opacity", type=float, default=None,
+                        help="opacity threshold for pruning/export (default: 0.05 when pruning, 0.01 otherwise)")
     parser.add_argument("--init", default="sfm",
                         help="'sfm', or a dense point cloud under the run such as mvs/fused.ply")
     parser.add_argument("--strategy", choices=["default", "mcmc"], default="default",
                         help="gsplat densification: clone/split/prune, or MCMC filled to --max-gaussians")
-    parser.add_argument("--init-points", type=int, default=4_500_000,
-                        help="thin a dense point cloud to about this many points")
+    parser.add_argument("--init-points", type=auto_or_int, default=None,
+                        help="dense cloud starting points, or 'auto' (1.5 cm voxels up to 75%% of --max-gaussians)")
     train(parser.parse_args())
 
 
